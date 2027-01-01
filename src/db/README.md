@@ -54,9 +54,6 @@ VITE_SYNC_ENABLED=true
 VITE_TURSO_DATABASE_URL=libsql://your-database.turso.io
 VITE_TURSO_AUTH_TOKEN=your-auth-token
 
-# API de Google Sheets (opcional)
-VITE_GOOGLE_SHEETS_CLIENT_ID=your-client-id
-VITE_GOOGLE_SHEETS_CLIENT_SECRET=your-client-secret
 ```
 
 ### Uso Básico

@@ -1,28 +1,29 @@
-import { getDB } from './config';
 import { CategoryBudget } from './config';
+import { getCurrentRepository } from './repositoryAdapter';
+
+// Los presupuestos van en la base de datos activa (local o Turso) y entran en la sincronización
 
 export async function getAllBudgets(): Promise<CategoryBudget[]> {
-  const db = await getDB();
-  return db.getAll('budgets');
+  const repo = await getCurrentRepository();
+  return repo.budgets.findAll();
 }
 
 export async function getBudgetByCategory(category: string): Promise<CategoryBudget | undefined> {
-  const db = await getDB();
-  const all = await db.getAllFromIndex('budgets', 'category', category);
-  return all[0];
+  const repo = await getCurrentRepository();
+  return repo.budgets.findByCategory(category);
 }
 
 export async function saveBudget(budget: Omit<CategoryBudget, 'id'>): Promise<void> {
-  const db = await getDB();
-  const existing = await getBudgetByCategory(budget.category);
+  const repo = await getCurrentRepository();
+  const existing = await repo.budgets.findByCategory(budget.category);
   if (existing?.id !== undefined) {
-    await db.put('budgets', { ...budget, id: existing.id });
+    await repo.budgets.update({ ...budget, id: existing.id });
   } else {
-    await db.add('budgets', budget);
+    await repo.budgets.create(budget);
   }
 }
 
 export async function deleteBudget(id: number): Promise<void> {
-  const db = await getDB();
-  await db.delete('budgets', id);
+  const repo = await getCurrentRepository();
+  await repo.budgets.delete(id);
 }

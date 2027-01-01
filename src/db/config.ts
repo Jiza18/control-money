@@ -105,18 +105,6 @@ export interface AIConfig {
 const DB_NAME = 'expense-tracker';
 const DB_VERSION = 82; // v82: added monthPlans store
 
-export interface GoogleSheetsConfig {
-  id?: number;
-  clientId: string;
-  clientSecret: string;
-  accessToken: string;
-  refreshToken: string;
-  tokenExpiry: Date;
-  spreadsheetId: string;
-  sheetName: string;
-  lastSync: Date | null;
-}
-
 // Configuración de BD en la nube (guardada localmente en IndexedDB)
 export interface CloudDbConfig {
   id?: number;
@@ -137,11 +125,6 @@ export type ExpenseDB = {
     key: number;
     value: Balance;
     indexes: { 'date': Date };
-  };
-  sheetConfig: {
-    key: number;
-    value: GoogleSheetsConfig;
-    indexes: { 'lastSync': Date; 'tokenExpiry': Date };
   };
   savings: {
     key: number;
@@ -196,15 +179,6 @@ function setupBalanceStore(db: IDBPDatabase<ExpenseDB> | IDBDatabase) {
   if (!db.objectStoreNames.contains('balance')) {
     const balanceStore = db.createObjectStore('balance', { keyPath: 'id', autoIncrement: true });
     balanceStore.createIndex('date', 'date');
-  }
-}
-
-// Función para crear o actualizar el store de sheetConfig
-function setupSheetConfigStore(db: IDBPDatabase<ExpenseDB> | IDBDatabase) {
-  if (!db.objectStoreNames.contains('sheetConfig')) {
-    const configStore = db.createObjectStore('sheetConfig', { keyPath: 'id', autoIncrement: true });
-    configStore.createIndex('lastSync', 'lastSync');
-    configStore.createIndex('tokenExpiry', 'tokenExpiry');
   }
 }
 
@@ -335,9 +309,12 @@ export async function deleteDatabase(): Promise<boolean> {
 }
 
 const REQUIRED_STORES: StoreNames<ExpenseDB>[] = [
-  'expenses', 'balance', 'sheetConfig', 'savings', 'dbConfig', 'budgets', 'aiConfig', 'accounts',
+  'expenses', 'balance', 'savings', 'dbConfig', 'budgets', 'aiConfig', 'accounts',
   'savingsMovements', 'monthPlans',
 ];
+
+// Stores de funciones eliminadas: se borran en el siguiente upgrade (sheetConfig = Google Sheets)
+const OBSOLETE_STORES = ['sheetConfig'];
 
 // Versión con la que se abre la BD. Parte de DB_VERSION, pero queda por encima
 // si initDB() ha tenido que subirla para crear stores que faltaban.
@@ -346,7 +323,6 @@ let dbVersion = DB_VERSION;
 function setupAllStores(db: IDBPDatabase<ExpenseDB>) {
   setupExpensesStore(db);
   setupBalanceStore(db);
-  setupSheetConfigStore(db);
   setupSavingsStore(db);
   setupDbConfigStore(db);
   setupBudgetsStore(db);
@@ -360,6 +336,10 @@ function getMissingStores(db: IDBPDatabase<ExpenseDB>) {
   return REQUIRED_STORES.filter((s) => !db.objectStoreNames.contains(s));
 }
 
+function getObsoleteStores(db: IDBPDatabase<ExpenseDB>) {
+  return OBSOLETE_STORES.filter((s) => (db.objectStoreNames as DOMStringList).contains(s));
+}
+
 // Abre la BD en `version`, creando los stores que falten si hay upgrade. Si la BD ya está
 // en una versión superior, la abre en la que tenga. La conexión se cierra sola cuando un
 // upgrade o un borrado la necesitan, para no dejarlos bloqueados.
@@ -369,6 +349,10 @@ async function openExpenseDB(version: number): Promise<IDBPDatabase<ExpenseDB>> 
     upgrade(database, oldVersion, newVersion) {
       console.log(`Upgrading database from version ${oldVersion} to ${newVersion}`);
       setupAllStores(database);
+      const raw = database as unknown as IDBDatabase;
+      for (const store of OBSOLETE_STORES) {
+        if (raw.objectStoreNames.contains(store)) raw.deleteObjectStore(store);
+      }
     },
     blocked() {
       console.warn(`La apertura de ${DB_NAME} está esperando a que se cierre otra conexión (¿otra pestaña abierta?)`);
@@ -395,10 +379,11 @@ export async function initDB() {
     let db = await openExpenseDB(dbVersion);
 
     const missing = getMissingStores(db);
-    if (missing.length > 0) {
-      // Los stores solo se pueden crear dentro de un upgrade: se sube una versión y
-      // upgrade() crea únicamente los que faltan. Los datos existentes no se tocan.
-      console.warn(`Stores faltantes (${missing.join(', ')}), creándolos sin borrar datos...`);
+    const obsolete = getObsoleteStores(db);
+    if (missing.length > 0 || obsolete.length > 0) {
+      // Los stores solo se pueden crear o borrar dentro de un upgrade: se sube una versión y
+      // upgrade() crea los que faltan y borra los obsoletos. El resto de datos no se toca.
+      console.warn(`Stores faltantes (${missing.join(', ') || 'ninguno'}) u obsoletos (${obsolete.join(', ') || 'ninguno'}), actualizando...`);
       const nextVersion = db.version + 1;
       db.close();
       db = await openExpenseDB(nextVersion);
@@ -419,12 +404,6 @@ export async function initDB() {
 
 export async function getDB(): Promise<IDBPDatabase<ExpenseDB>> {
   return openExpenseDB(dbVersion);
-}
-
-export async function createGoogleSheetsConfig(): Promise<IDBPDatabase<ExpenseDB>> {
-  // Inicializar la base de datos con la configuración correcta
-  await initDB();
-  return getDB();
 }
 
 // Función para reiniciar la base de datos (eliminar y volver a crear)

@@ -35,11 +35,6 @@ export {
   getSavingsGoalById,
   
   
-  // Servicios de configuración de Google Sheets
-  saveGoogleSheetsConfig,
-  getGoogleSheetsConfig,
-  updateGoogleSheetsConfig,
-  deleteGoogleSheetsConfig,
   
   // Servicios de base de datos
   exportDatabase,

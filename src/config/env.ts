@@ -10,12 +10,6 @@ export const ENV_CONFIG = {
     AUTH_TOKEN: import.meta.env.VITE_TURSO_AUTH_TOKEN || '',
   },
   
-  // Configuración de Google Sheets API
-  GOOGLE_SHEETS: {
-    CLIENT_ID: import.meta.env.VITE_GOOGLE_SHEETS_CLIENT_ID || '',
-    CLIENT_SECRET: import.meta.env.VITE_GOOGLE_SHEETS_CLIENT_SECRET || '',
-  },
-  
   // Configuración de desarrollo
   IS_DEVELOPMENT: import.meta.env.DEV,
   IS_PRODUCTION: import.meta.env.PROD,
@@ -24,11 +18,6 @@ export const ENV_CONFIG = {
 // Función para validar la configuración de Turso
 export function validateTursoConfig(): boolean {
   return !!(ENV_CONFIG.TURSO.DATABASE_URL && ENV_CONFIG.TURSO.AUTH_TOKEN);
-}
-
-// Función para validar la configuración de Google Sheets
-export function validateGoogleSheetsConfig(): boolean {
-  return !!(ENV_CONFIG.GOOGLE_SHEETS.CLIENT_ID && ENV_CONFIG.GOOGLE_SHEETS.CLIENT_SECRET);
 }
 
 // Función para obtener la configuración de la base de datos
@@ -52,7 +41,6 @@ export function logConfig() {
       dbType: ENV_CONFIG.DB_TYPE,
       syncEnabled: ENV_CONFIG.SYNC_ENABLED,
       tursoConfigured: validateTursoConfig(),
-      googleSheetsConfigured: validateGoogleSheetsConfig(),
     });
   }
 }

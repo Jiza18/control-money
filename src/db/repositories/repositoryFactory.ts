@@ -20,9 +20,13 @@ export class DatabaseRepositoryFactory implements RepositoryFactory {
         
         const client = initTursoClient(config.turso);
         const hadAccountsTable = await tursoTableExists(client, 'accounts');
+        const hadBudgetsTable = await tursoTableExists(client, 'category_budgets');
         await initializeTursoDatabase(client);
         if (!hadAccountsTable) {
           await seedTursoAccountsFromLocal(client);
+        }
+        if (!hadBudgetsTable) {
+          await seedTursoBudgetsFromLocal(client);
         }
         return new TursoRepository(client);
       
@@ -63,6 +67,29 @@ async function seedTursoAccountsFromLocal(client: Client): Promise<void> {
   }
 }
 
+// Antes los presupuestos solo vivían en IndexedDB. La primera vez que se crea su tabla en Turso
+// se suben los locales para no perderlos al pasar a la nube.
+async function seedTursoBudgetsFromLocal(client: Client): Promise<void> {
+  try {
+    const db = await getDB();
+    const localBudgets = db.objectStoreNames.contains('budgets') ? await db.getAll('budgets') : [];
+    db.close();
+
+    for (const budget of localBudgets) {
+      await client.execute({
+        sql: 'INSERT OR IGNORE INTO category_budgets (category, monthly_budget, updated_at) VALUES (?, ?, ?)',
+        args: [budget.category, Number(budget.monthlyBudget) || 0, dateToString(budget.updatedAt ?? new Date())]
+      });
+    }
+    if (localBudgets.length > 0) {
+      console.log(`Presupuestos locales subidos a Turso: ${localBudgets.length}`);
+    }
+  } catch (error) {
+    // No bloquea el arranque con Turso: los presupuestos se pueden volver a poner o sincronizar después
+    console.warn('No se pudieron subir los presupuestos locales a Turso:', error);
+  }
+}
+
 // Singleton para el factory
 let factoryInstance: DatabaseRepositoryFactory | null = null;
 
@@ -71,6 +98,45 @@ export function getRepositoryFactory(): DatabaseRepositoryFactory {
     factoryInstance = new DatabaseRepositoryFactory();
   }
   return factoryInstance;
+}
+
+// Por qué se está usando la BD local aunque se eligió la nube (se guarda para que la UI lo explique)
+export type DbFallbackReason = 'missing-credentials' | 'connection-failed';
+const FALLBACK_KEY = 'db_fallback_reason';
+
+function setFallbackReason(reason: DbFallbackReason | null) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (reason) localStorage.setItem(FALLBACK_KEY, reason);
+    else localStorage.removeItem(FALLBACK_KEY);
+  } catch {
+    // sin localStorage no se puede explicar el motivo, pero la app sigue
+  }
+}
+
+export interface DatabaseStatusInfo {
+  preferred: 'local' | 'turso';
+  active: 'local' | 'turso';
+  fallbackReason: DbFallbackReason | null;
+}
+
+// Tipo elegido, tipo realmente activo y motivo si no coinciden
+export function getDatabaseStatusInfo(): DatabaseStatusInfo {
+  const envType = (import.meta.env.VITE_DB_TYPE || 'local') as 'local' | 'turso';
+  let preferred: 'local' | 'turso' = envType;
+  let active: 'local' | 'turso' = envType;
+  let reason: DbFallbackReason | null = null;
+  try {
+    const p = localStorage.getItem('preferred_db_type');
+    if (p === 'local' || p === 'turso') preferred = p;
+    const a = localStorage.getItem('active_db_type');
+    active = a === 'local' || a === 'turso' ? a : preferred;
+    const r = localStorage.getItem(FALLBACK_KEY);
+    if (r === 'missing-credentials' || r === 'connection-failed') reason = r;
+  } catch {
+    // sin localStorage: se asume lo configurado
+  }
+  return { preferred, active, fallbackReason: preferred === 'turso' && active === 'local' ? reason ?? 'connection-failed' : null };
 }
 
 // Función de conveniencia para crear un repositorio basado en variables de entorno
@@ -90,6 +156,7 @@ export async function createRepositoryFromEnv(): Promise<DatabaseRepository> {
     type: dbType
   };
 
+  let fallbackReason: DbFallbackReason | null = null;
   if (dbType === 'turso') {
     // Preferir configuración guardada localmente en IndexedDB
     try {
@@ -103,6 +170,7 @@ export async function createRepositoryFromEnv(): Promise<DatabaseRepository> {
         if (!url || !authToken) {
           console.warn('Turso configuration missing (no saved config and ENV incomplete), falling back to local database');
           config.type = 'local';
+          fallbackReason = 'missing-credentials';
         } else {
           config.turso = { url, authToken };
         }
@@ -113,6 +181,7 @@ export async function createRepositoryFromEnv(): Promise<DatabaseRepository> {
       const authToken = import.meta.env.VITE_TURSO_AUTH_TOKEN;
       if (!url || !authToken) {
         config.type = 'local';
+        fallbackReason = 'missing-credentials';
       } else {
         config.turso = { url, authToken };
       }
@@ -126,6 +195,7 @@ export async function createRepositoryFromEnv(): Promise<DatabaseRepository> {
     if (typeof window !== 'undefined') {
       try { localStorage.setItem('active_db_type', config.type); } catch {}
     }
+    setFallbackReason(fallbackReason);
     return repo;
   } catch (err) {
     // Si falló la creación del repositorio Turso (p. ej., network, token inválido), hacer fallback a local
@@ -136,6 +206,7 @@ export async function createRepositoryFromEnv(): Promise<DatabaseRepository> {
       if (typeof window !== 'undefined') {
         try { localStorage.setItem('active_db_type', 'local'); } catch {}
       }
+      setFallbackReason('connection-failed');
       return localRepo;
     } catch (localErr) {
       // Re-lanzar si también falla el local

@@ -105,19 +105,12 @@ CREATE TABLE IF NOT EXISTS month_plans (
   updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
--- Tabla de configuración de Google Sheets
-CREATE TABLE IF NOT EXISTS google_sheets_config (
+-- Presupuesto mensual por categoría (uno por categoría)
+CREATE TABLE IF NOT EXISTS category_budgets (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  client_id TEXT NOT NULL,
-  client_secret TEXT NOT NULL,
-  access_token TEXT NOT NULL,
-  refresh_token TEXT NOT NULL,
-  token_expiry TEXT NOT NULL,
-  spreadsheet_id TEXT NOT NULL,
-  sheet_name TEXT NOT NULL,
-  last_sync TEXT,
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-  updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+  category TEXT NOT NULL UNIQUE,
+  monthly_budget REAL NOT NULL,
+  updated_at TEXT NOT NULL
 );
 
 -- Tabla de metadatos de sincronización
@@ -143,9 +136,6 @@ CREATE INDEX IF NOT EXISTS idx_balance_date ON balance(date);
 CREATE INDEX IF NOT EXISTS idx_savings_start_date ON savings_goals(start_date);
 CREATE INDEX IF NOT EXISTS idx_savings_completed ON savings_goals(completed);
 
-
-CREATE INDEX IF NOT EXISTS idx_google_sheets_last_sync ON google_sheets_config(last_sync);
-CREATE INDEX IF NOT EXISTS idx_google_sheets_token_expiry ON google_sheets_config(token_expiry);
 `;
 
 export async function initializeTursoDatabase(client: Client): Promise<void> {
@@ -187,8 +177,12 @@ export async function initializeTursoDatabase(client: Client): Promise<void> {
       }
     }
 
+    // Google Sheets se eliminó de la app: fuera su tabla (solo guardaba credenciales y tokens)
+    await client.execute('DROP TABLE IF EXISTS google_sheets_config');
+    await client.execute("DELETE FROM sync_metadata WHERE table_name = 'google_sheets_config'");
+
     // Inicializar metadatos de sincronización
-    const tables = ['expenses', 'balance', 'savings_goals', 'savings_movements', 'month_plans', 'accounts', 'google_sheets_config'];
+    const tables = ['expenses', 'balance', 'savings_goals', 'savings_movements', 'month_plans', 'accounts', 'category_budgets'];
     
     for (const table of tables) {
       await client.execute({

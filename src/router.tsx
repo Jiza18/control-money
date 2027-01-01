@@ -4,7 +4,6 @@ import HomePage from './features/home/HomePage';
 import ExpensesPage from './features/expenses/ExpensesPage';
 import SavingsPage from './features/savings/SavingsPage';
 import SettingsPage from './features/settings/SettingsPage';
-import OAuth2Callback from './features/settings/OAuth2Callback';
 
 export const router = createBrowserRouter([
   {
@@ -18,9 +17,5 @@ export const router = createBrowserRouter([
       // Rutas que ya no existen (p. ej. /investments) llevan a Inicio
       { path: '*', element: <Navigate to="/" replace /> },
     ],
-  },
-  {
-    path: '/oauth-callback',
-    element: <OAuth2Callback />,
   },
 ]);

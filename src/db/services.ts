@@ -20,10 +20,6 @@ export async function exportDatabase() {
   }
 
 
-  if (db.objectStoreNames.contains('sheetConfig')) {
-    data.sheetConfig = await db.getAll('sheetConfig');
-  }
-
   if (db.objectStoreNames.contains('accounts')) {
     data.accounts = await db.getAll('accounts');
   }
@@ -34,6 +30,10 @@ export async function exportDatabase() {
 
   if (db.objectStoreNames.contains('monthPlans')) {
     data.monthPlans = await db.getAll('monthPlans');
+  }
+
+  if (db.objectStoreNames.contains('budgets')) {
+    data.budgets = await db.getAll('budgets');
   }
 
   return data;
@@ -109,24 +109,6 @@ export async function importDatabase(data: Record<string, any[]>) {
   }
 
   
-  if (data.sheetConfig && db.objectStoreNames.contains('sheetConfig')) {
-    const tx = db.transaction('sheetConfig', 'readwrite');
-    const store = tx.objectStore('sheetConfig');
-    
-    await store.clear();
-    
-    for (const config of data.sheetConfig) {
-      const normalized = {
-        ...config,
-        tokenExpiry: config?.tokenExpiry instanceof Date ? config.tokenExpiry : new Date(config?.tokenExpiry),
-        lastSync: config?.lastSync ? (config.lastSync instanceof Date ? config.lastSync : new Date(config.lastSync)) : null
-      };
-      await store.add(normalized);
-    }
-
-    await tx.done;
-  }
-
   if (data.accounts && db.objectStoreNames.contains('accounts')) {
     const tx = db.transaction('accounts', 'readwrite');
     const store = tx.objectStore('accounts');
@@ -174,6 +156,24 @@ export async function importDatabase(data: Record<string, any[]>) {
         distribution: Array.isArray(plan?.distribution) ? plan.distribution : [],
         updatedAt: plan?.updatedAt instanceof Date ? plan.updatedAt : new Date(plan?.updatedAt ?? Date.now()),
         appliedAt: plan?.appliedAt ? new Date(plan.appliedAt) : undefined,
+      });
+    }
+
+    await tx.done;
+  }
+
+  // Copias antiguas no traen presupuestos: solo se reemplazan si vienen en los datos
+  if (data.budgets && db.objectStoreNames.contains('budgets')) {
+    const tx = db.transaction('budgets', 'readwrite');
+    const store = tx.objectStore('budgets');
+
+    await store.clear();
+
+    for (const budget of data.budgets) {
+      await store.add({
+        ...budget,
+        monthlyBudget: Number(budget?.monthlyBudget) || 0,
+        updatedAt: budget?.updatedAt instanceof Date ? budget.updatedAt : new Date(budget?.updatedAt ?? Date.now()),
       });
     }
 

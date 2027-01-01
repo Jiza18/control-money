@@ -1,4 +1,4 @@
-import { Expense, Balance, SavingsGoal, GoogleSheetsConfig, Account, SavingsMovement, MonthPlan } from '../config';
+import { Expense, Balance, SavingsGoal, Account, SavingsMovement, MonthPlan, CategoryBudget } from '../config';
 
 // Interfaz base para operaciones CRUD
 export interface BaseRepository<T, K = number> {
@@ -40,9 +40,9 @@ export interface SavingsMovementRepository extends BaseRepository<SavingsMovemen
   deleteByGoal(goalId: number): Promise<void>;
 }
 
-export interface GoogleSheetsRepository extends BaseRepository<GoogleSheetsConfig> {
-  findByLastSync(): Promise<GoogleSheetsConfig[]>;
-  updateTokens(id: number, accessToken: string, refreshToken: string, expiry: Date): Promise<GoogleSheetsConfig>;
+// Presupuesto mensual por categoría: como mucho uno por categoría
+export interface BudgetRepository extends BaseRepository<CategoryBudget> {
+  findByCategory(category: string): Promise<CategoryBudget | undefined>;
 }
 
 // Interfaz para operaciones de base de datos
@@ -62,7 +62,7 @@ export interface DatabaseRepository {
   accounts: AccountRepository;
   savingsMovements: SavingsMovementRepository;
   monthPlans: MonthPlanRepository;
-  googleSheets: GoogleSheetsRepository;
+  budgets: BudgetRepository;
   operations: DatabaseOperations;
   
   // Métodos de operaciones de base de datos

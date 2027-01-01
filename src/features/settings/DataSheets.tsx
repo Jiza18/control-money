@@ -1,18 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
-import { Check, Cloud, CloudDownload, CloudUpload, Download, HardDrive, RefreshCw, Upload } from 'lucide-react';
-import { createRepositoryFromEnv, getRepositoryFactory } from '../../db/repositories/repositoryFactory';
+import { Check, Cloud, Download, HardDrive, RefreshCw, TriangleAlert, Upload } from 'lucide-react';
+import { getDatabaseStatusInfo, getRepositoryFactory, type DatabaseStatusInfo } from '../../db/repositories/repositoryFactory';
 import { getSyncService } from '../../db/syncService';
-import { setPreferredDatabaseType } from '../../db/repositoryAdapter';
+import { getCurrentRepository, setPreferredDatabaseType } from '../../db/repositoryAdapter';
 import type { DatabaseType, SyncResult } from '../../db/repositories/interfaces';
 import { ENV_CONFIG, logConfig } from '../../config/env';
 import { getCloudDbConfig, isCloudDbConfigValid, saveCloudDbConfig } from '../../db/cloudDbConfig';
 import { deleteDatabase, resetDatabase } from '../../db/config';
-import { clearStore, exportDatabase, getGoogleSheetsConfig, importDatabase, saveGoogleSheetsConfig } from '../../db';
-import { validateGoogleSheetsConfig } from '../../db/googleSheetsService';
-import { exportToGoogleSheets, importFromGoogleSheets } from '../../db/googleSheetsSyncService';
+import { clearStore, exportDatabase, importDatabase } from '../../db';
 import { Button, Field, Notice, Sheet, TextInput } from '../../ui';
 import { useToast } from '../../contexts/ToastContext';
 import { cn } from '../../lib/cn';
@@ -34,6 +30,8 @@ function readPreferredType(): DatabaseType {
 export function DatabaseSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [dbType, setDbType] = useState<DatabaseType>(readPreferredType);
   const [connected, setConnected] = useState(false);
+  // Tipo realmente activo: si la nube falla o no hay credenciales, la app sigue en local
+  const [status, setStatus] = useState<DatabaseStatusInfo>(getDatabaseStatusInfo);
   const [syncing, setSyncing] = useState(false);
   const [result, setResult] = useState<SyncResult | null>(null);
   const [turso, setTurso] = useState({ url: '', authToken: '' });
@@ -41,13 +39,14 @@ export function DatabaseSheet({ open, onClose }: { open: boolean; onClose: () =>
 
   const checkConnection = async () => {
     try {
-      const repository = await createRepositoryFromEnv();
+      const repository = await getCurrentRepository();
       await repository.expenses.findAll();
       setConnected(true);
     } catch (error) {
       console.error('Error verificando conexión:', error);
       setConnected(false);
     }
+    setStatus(getDatabaseStatusInfo());
   };
 
   useEffect(() => {
@@ -81,7 +80,12 @@ export function DatabaseSheet({ open, onClose }: { open: boolean; onClose: () =>
     try {
       const updated = await saveCloudDbConfig({ url: turso.url, authToken: turso.authToken });
       setTurso({ url: updated.url, authToken: updated.authToken });
-      toast.success('Credenciales guardadas en este dispositivo');
+      // Reconectar con las credenciales nuevas (antes había que recargar la app)
+      await setPreferredDatabaseType('turso');
+      await checkConnection();
+      const next = getDatabaseStatusInfo();
+      if (next.active === 'turso') toast.success('Conectado a la nube');
+      else toast.error('Credenciales guardadas, pero no se pudo conectar a Turso. Revisa la URL y el token');
     } catch (e) {
       console.error('Error guardando configuración de Turso en IndexedDB:', e);
       toast.error('No se pudieron guardar las credenciales');
@@ -151,12 +155,22 @@ export function DatabaseSheet({ open, onClose }: { open: boolean; onClose: () =>
         </div>
 
         <div className="flex items-center justify-between rounded-[18px] bg-card-2 px-4 py-3 text-[14px]">
-          <span className="text-fg-2">Estado de conexión</span>
+          <span className="text-fg-2">Ahora se usa</span>
           <span className={cn('inline-flex items-center gap-2 font-semibold', connected ? 'text-pos' : 'text-neg')}>
             <span className={cn('size-2 rounded-full', connected ? 'bg-pos' : 'bg-neg')} />
-            {connected ? 'Conectado' : 'Desconectado'}
+            {status.active === 'turso' ? 'Nube' : 'Local'} · {connected ? 'conectado' : 'sin conexión'}
           </span>
         </div>
+
+        {status.fallbackReason && (
+          <Notice tone="warn" icon={<TriangleAlert />}>
+            <strong>Has elegido la nube, pero se está usando la base de datos local.</strong>{' '}
+            {status.fallbackReason === 'missing-credentials'
+              ? 'Faltan las credenciales de Turso: rellénalas abajo y guárdalas para conectarte.'
+              : 'No se pudo conectar con Turso (sin red o credenciales incorrectas). Revisa las credenciales y vuelve a guardarlas.'}{' '}
+            Lo que cambies ahora se guarda solo en este dispositivo.
+          </Notice>
+        )}
 
         <AnimatePresence initial={false}>
           {dbType === 'turso' && (
@@ -284,10 +298,10 @@ export function BackupSheet({ open, onClose }: { open: boolean; onClose: () => v
     setBusy(true);
     try {
       if (key === 'expenses' || key === 'balance') {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const ok = await clearStore(key as any);
-        if (ok) toast.success(`Datos de ${key} borrados`);
-        else toast.error(`La tabla ${key} no existe`);
+        const ok = await clearStore(key);
+        const label = key === 'expenses' ? 'Gastos' : 'Saldo e ingresos';
+        if (ok) toast.success(`${label} borrados`);
+        else toast.error(`No se pudieron borrar: ${label.toLowerCase()}`);
         document.dispatchEvent(new Event('expenseAdded'));
       } else if (key === 'reset') {
         await resetDatabase();
@@ -368,138 +382,6 @@ export function BackupSheet({ open, onClose }: { open: boolean; onClose: () => v
                 </AnimatePresence>
               </div>
             ))}
-          </div>
-        </div>
-      </div>
-    </Sheet>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Google Sheets: sincronización y conexión
-
-interface SheetsConfig {
-  clientId: string;
-  clientSecret: string;
-  accessToken: string;
-  refreshToken: string;
-  tokenExpiry: Date;
-  spreadsheetId: string;
-  sheetName: string;
-  lastSync: Date | null;
-}
-
-export function GoogleSheetsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const toast = useToast();
-  const [config, setConfig] = useState<SheetsConfig>({
-    clientId: import.meta.env.VITE_GOOGLE_CLIENT_ID || '',
-    clientSecret: import.meta.env.VITE_GOOGLE_CLIENT_SECRET || '',
-    accessToken: '',
-    refreshToken: '',
-    tokenExpiry: new Date(),
-    spreadsheetId: import.meta.env.VITE_GOOGLE_SHEET_ID || '',
-    sheetName: import.meta.env.VITE_GOOGLE_SHEET_NAME || '',
-    lastSync: null,
-  });
-  const [lastSync, setLastSync] = useState<Date | null>(null);
-  const [busy, setBusy] = useState<'export' | 'import' | 'save' | null>(null);
-
-  const load = async () => {
-    try {
-      const configs = await getGoogleSheetsConfig();
-      const saved = Array.isArray(configs) ? (configs[0] as unknown as SheetsConfig | undefined) : undefined;
-      if (saved) {
-        setConfig(saved);
-        if (saved.lastSync) setLastSync(new Date(saved.lastSync));
-      }
-    } catch (error) {
-      console.error('Error loading Google Sheets config:', error);
-      toast.error('Error al cargar la configuración de Google Sheets');
-    }
-  };
-
-  useEffect(() => {
-    if (open) load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
-  const run = async (kind: 'export' | 'import') => {
-    setBusy(kind);
-    try {
-      const saved = await getGoogleSheetsConfig();
-      if (!saved) throw new Error('No hay configuración de Google Sheets. Configura primero la conexión.');
-      const result = kind === 'export' ? await exportToGoogleSheets() : await importFromGoogleSheets();
-      setLastSync(result.lastSync);
-      toast.success(kind === 'export' ? 'Datos exportados a Google Sheets' : 'Datos importados desde Google Sheets');
-    } catch (error) {
-      console.error('Error con Google Sheets:', error);
-      toast.error(error instanceof Error ? error.message : 'Error con Google Sheets');
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const save = async () => {
-    setBusy('save');
-    try {
-      if (!config.spreadsheetId || !config.sheetName) throw new Error('El ID de la hoja y el nombre son obligatorios');
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const valid = await validateGoogleSheetsConfig(config as any);
-      if (!valid) throw new Error('La configuración no es válida. Revisa las credenciales y los datos de la hoja.');
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await saveGoogleSheetsConfig({ ...config, lastSync: null } as any);
-      toast.success('Configuración guardada');
-    } catch (error) {
-      console.error('Error saving Google Sheets config:', error);
-      toast.error(error instanceof Error ? error.message : 'Error al guardar la configuración');
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const authenticate = () => {
-    const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${config.clientId}&redirect_uri=${window.location.origin}/oauth-callback&response_type=code&scope=https://www.googleapis.com/auth/spreadsheets&access_type=offline&prompt=consent`;
-    window.location.href = authUrl;
-  };
-
-  return (
-    <Sheet open={open} onClose={onClose} tall title="Google Sheets" description="Exporta los totales de gastos y el balance a una hoja, o importa sus cambios.">
-      <div className="flex flex-col gap-6 pt-1">
-        <div className="flex flex-col gap-3">
-          <div className="rounded-[18px] bg-card-2 px-4 py-3 text-[13.5px] text-fg-2">
-            {lastSync ? `Última sincronización: ${format(lastSync, "d MMM yyyy 'a las' HH:mm", { locale: es })}` : 'Aún no se ha sincronizado'}
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Button icon={<CloudUpload />} loading={busy === 'export'} disabled={busy !== null} onClick={() => run('export')}>
-              Exportar
-            </Button>
-            <Button variant="secondary" icon={<CloudDownload />} loading={busy === 'import'} disabled={busy !== null} onClick={() => run('import')}>
-              Importar
-            </Button>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-4">
-          <h3 className="px-1 text-[15px] font-semibold">Conexión</h3>
-          <Field label="ID de cliente" htmlFor="gs-client">
-            <TextInput id="gs-client" value={config.clientId} onChange={(e) => setConfig({ ...config, clientId: e.target.value })} autoComplete="off" />
-          </Field>
-          <Field label="Secreto de cliente" htmlFor="gs-secret">
-            <TextInput id="gs-secret" type="password" value={config.clientSecret} onChange={(e) => setConfig({ ...config, clientSecret: e.target.value })} autoComplete="off" />
-          </Field>
-          <Field label="ID de la hoja de cálculo" htmlFor="gs-sheet">
-            <TextInput id="gs-sheet" value={config.spreadsheetId} onChange={(e) => setConfig({ ...config, spreadsheetId: e.target.value })} />
-          </Field>
-          <Field label="Nombre de la hoja" htmlFor="gs-name">
-            <TextInput id="gs-name" value={config.sheetName} onChange={(e) => setConfig({ ...config, sheetName: e.target.value })} />
-          </Field>
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="secondary" loading={busy === 'save'} disabled={busy !== null} onClick={save}>
-              Guardar
-            </Button>
-            <Button variant="inverse" disabled={busy !== null} onClick={authenticate}>
-              Autenticar con Google
-            </Button>
           </div>
         </div>
       </div>

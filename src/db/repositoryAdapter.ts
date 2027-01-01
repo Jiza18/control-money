@@ -1,7 +1,7 @@
 import { DatabaseRepository } from './repositories/interfaces';
 import type { DatabaseType } from './repositories/interfaces';
 import { createRepositoryFromEnv } from './repositories/repositoryFactory';
-import { Expense, Balance, SavingsGoal, GoogleSheetsConfig } from './config';
+import { Expense, Balance, SavingsGoal } from './config';
 
 // Singleton para el repositorio actual
 let currentRepository: DatabaseRepository | null = null;
@@ -134,26 +134,6 @@ export async function getSavingsGoalById(id: number): Promise<SavingsGoal | unde
   return repo.savings.findById(id);
 }
 
-export async function saveGoogleSheetsConfig(config: Omit<GoogleSheetsConfig, 'id'>): Promise<GoogleSheetsConfig> {
-  const repo = await getCurrentRepository();
-  return repo.googleSheets.create(config);
-}
-
-export async function getGoogleSheetsConfig(): Promise<GoogleSheetsConfig[]> {
-  const repo = await getCurrentRepository();
-  return repo.googleSheets.findAll();
-}
-
-export async function updateGoogleSheetsConfig(config: GoogleSheetsConfig): Promise<GoogleSheetsConfig> {
-  const repo = await getCurrentRepository();
-  return repo.googleSheets.update(config);
-}
-
-export async function deleteGoogleSheetsConfig(id: number): Promise<void> {
-  const repo = await getCurrentRepository();
-  await repo.googleSheets.delete(id);
-}
-
 // Servicios de base de datos
 export async function exportDatabase(): Promise<any> {
   const repo = await getCurrentRepository();
@@ -165,10 +145,15 @@ export async function importDatabase(data: any): Promise<void> {
   await repo.operations.importData(data);
 }
 
-export async function clearStore(storeName: string): Promise<boolean> {
+// Vacía solo la tabla indicada (antes vaciaba la base de datos entera)
+export async function clearStore(storeName: 'expenses' | 'balance'): Promise<boolean> {
   const repo = await getCurrentRepository();
   try {
-    await repo.operations.clearAll();
+    const target = storeName === 'expenses' ? repo.expenses : repo.balance;
+    const rows = await target.findAll();
+    for (const row of rows) {
+      if (row.id !== undefined) await target.delete(row.id);
+    }
     return true;
   } catch (error) {
     console.error(`Error clearing store ${storeName}:`, error);

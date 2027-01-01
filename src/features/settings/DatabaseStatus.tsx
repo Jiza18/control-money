@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Cloud, HardDrive, Loader2 } from 'lucide-react';
 import { setPreferredDatabaseType } from '../../db';
-import { createRepositoryFromEnv } from '../../db/repositories/repositoryFactory';
+import { getCurrentRepository } from '../../db/repositoryAdapter';
+import { getDatabaseStatusInfo } from '../../db/repositories/repositoryFactory';
 import { cn } from '../../lib/cn';
 
 type DbType = 'local' | 'turso';
@@ -31,15 +32,17 @@ export default function DatabaseStatus({ compact }: { compact?: boolean }) {
   const [dbType, setDbType] = useState<DbType>(readPreferred);
   const [activeType, setActiveType] = useState<DbType>(() => readActive(readPreferred()));
   const [connected, setConnected] = useState<boolean | null>(null);
+  const [fallback, setFallback] = useState(() => getDatabaseStatusInfo().fallbackReason);
   const [busy, setBusy] = useState(false);
 
   const check = async () => {
     try {
       setBusy(true);
-      const repo = await createRepositoryFromEnv();
+      const repo = await getCurrentRepository();
       await repo.expenses.findAll();
       setConnected(true);
       setActiveType(readActive(dbType));
+      setFallback(getDatabaseStatusInfo().fallbackReason);
     } catch {
       setConnected(false);
     } finally {
@@ -74,9 +77,9 @@ export default function DatabaseStatus({ compact }: { compact?: boolean }) {
     }
   };
 
-  const dot = busy ? 'bg-warn' : connected === true ? 'bg-pos' : connected === false ? 'bg-neg' : 'bg-fg-3';
+  const dot = busy || fallback ? 'bg-warn' : connected === true ? 'bg-pos' : connected === false ? 'bg-neg' : 'bg-fg-3';
   const Icon = activeType === 'turso' ? Cloud : HardDrive;
-  const label = activeType === 'turso' ? 'Nube (Turso)' : 'Local';
+  const label = activeType === 'turso' ? 'Nube (Turso)' : fallback ? 'Local · nube no disponible' : 'Local';
 
   return (
     <label className={cn('relative flex items-center gap-2.5 rounded-2xl border border-line bg-card px-3', compact ? 'h-11' : 'h-12')}>

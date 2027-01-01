@@ -4,7 +4,7 @@ import {
   ExpenseRepository, 
   BalanceRepository, 
   SavingsRepository, 
-  GoogleSheetsRepository,
+  BudgetRepository,
   AccountRepository,
   SavingsMovementRepository,
   MonthPlanRepository,
@@ -14,7 +14,7 @@ import {
   Expense, 
   Balance, 
   SavingsGoal, 
-  GoogleSheetsConfig,
+  CategoryBudget,
   PaymentRecord,
   Account,
   SavingsMovement,
@@ -704,106 +704,69 @@ class TursoAccountRepository implements AccountRepository {
   }
 }
 
-class TursoGoogleSheetsRepository implements GoogleSheetsRepository {
+class TursoBudgetRepository implements BudgetRepository {
   private client: Client;
 
   constructor(client: Client) {
     this.client = client;
   }
 
-  async create(config: Omit<GoogleSheetsConfig, 'id'>): Promise<GoogleSheetsConfig> {
+  async create(budget: Omit<CategoryBudget, 'id'>): Promise<CategoryBudget> {
     const result = await this.client.execute({
-      sql: `INSERT INTO google_sheets_config (client_id, client_secret, access_token, refresh_token, token_expiry, spreadsheet_id, sheet_name, last_sync) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
-      args: [
-        config.clientId,
-        config.clientSecret,
-        config.accessToken,
-        config.refreshToken,
-        dateToString(config.tokenExpiry),
-        config.spreadsheetId,
-        config.sheetName,
-        config.lastSync ? dateToString(config.lastSync) : null
-      ]
+      sql: 'INSERT INTO category_budgets (category, monthly_budget, updated_at) VALUES (?, ?, ?) RETURNING *',
+      args: [budget.category, budget.monthlyBudget, dateToString(budget.updatedAt ?? new Date())]
     });
-
-    return this.mapRowToGoogleSheetsConfig(result.rows[0]);
+    return mapRowToBudget(result.rows[0]);
   }
 
-  async update(config: GoogleSheetsConfig): Promise<GoogleSheetsConfig> {
+  async update(budget: CategoryBudget): Promise<CategoryBudget> {
     await this.client.execute({
-      sql: `UPDATE google_sheets_config SET client_id = ?, client_secret = ?, access_token = ?, refresh_token = ?, 
-            token_expiry = ?, spreadsheet_id = ?, sheet_name = ?, last_sync = ?, updated_at = CURRENT_TIMESTAMP 
-            WHERE id = ?`,
-      args: [
-        config.clientId,
-        config.clientSecret,
-        config.accessToken,
-        config.refreshToken,
-        dateToString(config.tokenExpiry),
-        config.spreadsheetId,
-        config.sheetName,
-        config.lastSync ? dateToString(config.lastSync) : null,
-        config.id!
-      ]
+      sql: 'UPDATE category_budgets SET category = ?, monthly_budget = ?, updated_at = ? WHERE id = ?',
+      args: [budget.category, budget.monthlyBudget, dateToString(budget.updatedAt ?? new Date()), budget.id!]
     });
-
-    return config;
+    return budget;
   }
 
   async delete(id: number): Promise<boolean> {
     try {
-      await this.client.execute({
-        sql: 'DELETE FROM google_sheets_config WHERE id = ?',
-        args: [id]
-      });
+      await this.client.execute({ sql: 'DELETE FROM category_budgets WHERE id = ?', args: [id] });
       return true;
     } catch {
       return false;
     }
   }
 
-  async findById(id: number): Promise<GoogleSheetsConfig | undefined> {
-    const result = await this.client.execute({
-      sql: 'SELECT * FROM google_sheets_config WHERE id = ?',
-      args: [id]
+  async findById(id: number): Promise<CategoryBudget | undefined> {
+    const result = await this.client.execute({ sql: 'SELECT * FROM category_budgets WHERE id = ?', args: [id] });
+    return result.rows[0] ? mapRowToBudget(result.rows[0]) : undefined;
+  }
+
+  async findAll(): Promise<CategoryBudget[]> {
+    const result = await this.client.execute('SELECT * FROM category_budgets');
+    return result.rows.map(row => mapRowToBudget(row));
+  }
+
+  async findByCategory(category: string): Promise<CategoryBudget | undefined> {
+    const result = await this.client.execute({ sql: 'SELECT * FROM category_budgets WHERE category = ?', args: [category] });
+    return result.rows[0] ? mapRowToBudget(result.rows[0]) : undefined;
+  }
+}
+
+function mapRowToBudget(row: any): CategoryBudget {
+  return {
+    id: row.id as number,
+    category: row.category as string,
+    monthlyBudget: Number(row.monthly_budget),
+    updatedAt: stringToDate(row.updated_at as string)
+  };
+}
+
+async function insertBudgets(client: Client, budgets: CategoryBudget[]): Promise<void> {
+  for (const budget of budgets) {
+    await client.execute({
+      sql: 'INSERT OR REPLACE INTO category_budgets (id, category, monthly_budget, updated_at) VALUES (?, ?, ?, ?)',
+      args: [budget.id ?? null, budget.category, Number(budget.monthlyBudget) || 0, dateToString(budget.updatedAt ?? new Date())]
     });
-
-    return result.rows[0] ? this.mapRowToGoogleSheetsConfig(result.rows[0]) : undefined;
-  }
-
-  async findAll(): Promise<GoogleSheetsConfig[]> {
-    const result = await this.client.execute('SELECT * FROM google_sheets_config ORDER BY created_at DESC');
-    return result.rows.map(row => this.mapRowToGoogleSheetsConfig(row));
-  }
-
-  async findByLastSync(): Promise<GoogleSheetsConfig[]> {
-    const result = await this.client.execute('SELECT * FROM google_sheets_config ORDER BY last_sync DESC');
-    return result.rows.map(row => this.mapRowToGoogleSheetsConfig(row));
-  }
-
-  async updateTokens(id: number, accessToken: string, refreshToken: string, expiry: Date): Promise<GoogleSheetsConfig> {
-    await this.client.execute({
-      sql: 'UPDATE google_sheets_config SET access_token = ?, refresh_token = ?, token_expiry = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-      args: [accessToken, refreshToken, dateToString(expiry), id]
-    });
-
-    const updated = await this.findById(id);
-    return updated!;
-  }
-
-  private mapRowToGoogleSheetsConfig(row: any): GoogleSheetsConfig {
-    return {
-      id: row.id as number,
-      clientId: row.client_id as string,
-      clientSecret: row.client_secret as string,
-      accessToken: row.access_token as string,
-      refreshToken: row.refresh_token as string,
-      tokenExpiry: stringToDate(row.token_expiry as string),
-      spreadsheetId: row.spreadsheet_id as string,
-      sheetName: row.sheet_name as string,
-      lastSync: row.last_sync ? stringToDate(row.last_sync as string) : null
-    };
   }
 }
 
@@ -867,26 +830,17 @@ class TursoDatabaseOperations implements DatabaseOperations {
       balance: row.balance != null ? row.balance : undefined
     }));
 
-    // Exportar Google Sheets config
-    const sheetsResult = await this.client.execute('SELECT * FROM google_sheets_config');
-    data.sheetConfig = sheetsResult.rows.map(row => ({
-      id: row.id,
-      clientId: row.client_id,
-      clientSecret: row.client_secret,
-      accessToken: row.access_token,
-      refreshToken: row.refresh_token,
-      tokenExpiry: stringToDate(row.token_expiry as string),
-      spreadsheetId: row.spreadsheet_id,
-      sheetName: row.sheet_name,
-      lastSync: row.last_sync ? stringToDate(row.last_sync as string) : null
-    }));
+    // Exportar presupuestos
+    const budgetsResult = await this.client.execute('SELECT * FROM category_budgets');
+    data.budgets = budgetsResult.rows.map(row => mapRowToBudget(row));
 
     return data;
   }
 
   async importData(data: Record<string, any[]>): Promise<void> {
-    // Limpiar tablas existentes
-    await this.clearAll();
+    // Limpiar tablas existentes. Los presupuestos solo se reemplazan si vienen en los datos
+    // (las copias de seguridad antiguas no los traen)
+    await this.clearData();
 
     // Importar expenses
     if (data.expenses) {
@@ -1008,35 +962,25 @@ class TursoDatabaseOperations implements DatabaseOperations {
       }
     }
 
-    // Importar Google Sheets config
-    if (data.sheetConfig) {
-      for (const config of data.sheetConfig) {
-        await this.client.execute({
-          sql: `INSERT INTO google_sheets_config (client_id, client_secret, access_token, refresh_token, token_expiry, spreadsheet_id, sheet_name, last_sync) 
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          args: [
-            config.clientId,
-            config.clientSecret,
-            config.accessToken,
-            config.refreshToken,
-            dateToString(config.tokenExpiry),
-            config.spreadsheetId,
-            config.sheetName,
-            config.lastSync ? dateToString(config.lastSync) : null
-          ]
-        });
-      }
+    // Importar presupuestos
+    if (data.budgets) {
+      await this.client.execute('DELETE FROM category_budgets');
+      await insertBudgets(this.client, data.budgets);
     }
   }
 
-  async clearAll(): Promise<void> {
+  private async clearData(): Promise<void> {
     await this.client.execute('DELETE FROM expenses');
     await this.client.execute('DELETE FROM balance');
     await this.client.execute('DELETE FROM savings_goals');
     await this.client.execute('DELETE FROM savings_movements');
     await this.client.execute('DELETE FROM month_plans');
     await this.client.execute('DELETE FROM accounts');
-    await this.client.execute('DELETE FROM google_sheets_config');
+  }
+
+  async clearAll(): Promise<void> {
+    await this.clearData();
+    await this.client.execute('DELETE FROM category_budgets');
   }
 
   async backup(): Promise<string> {
@@ -1067,7 +1011,7 @@ export class TursoRepository implements DatabaseRepository {
   public accounts: AccountRepository;
   public savingsMovements: SavingsMovementRepository;
   public monthPlans: MonthPlanRepository;
-  public googleSheets: GoogleSheetsRepository;
+  public budgets: BudgetRepository;
   public operations: DatabaseOperations;
 
   constructor(client: Client) {
@@ -1077,7 +1021,7 @@ export class TursoRepository implements DatabaseRepository {
     this.accounts = new TursoAccountRepository(client);
     this.savingsMovements = new TursoSavingsMovementRepository(client);
     this.monthPlans = new TursoMonthPlanRepository(client);
-    this.googleSheets = new TursoGoogleSheetsRepository(client);
+    this.budgets = new TursoBudgetRepository(client);
     this.operations = new TursoDatabaseOperations(client);
   }
 

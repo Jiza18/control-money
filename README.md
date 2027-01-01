@@ -63,8 +63,6 @@ Variables disponibles (ver `src/config/env.ts`):
 - VITE_SYNC_ENABLED: habilita características de sincronización en la UI. Valores: `true` | `false`. Por defecto: `false`.
 - VITE_TURSO_DATABASE_URL: URL de base de datos Turso (libsql). Ej: `libsql://mi-db-mi-org.turso.io`.
 - VITE_TURSO_AUTH_TOKEN: token de autenticación Turso.
-- VITE_GOOGLE_SHEETS_CLIENT_ID: Client ID de Google Sheets (opcional, si integras exportación/sync con Sheets).
-- VITE_GOOGLE_SHEETS_CLIENT_SECRET: Client Secret de Google Sheets (opcional).
 
 ### Ejemplos de .env
 
@@ -75,9 +73,6 @@ Ejemplo mínimo (solo local):
 VITE_DB_TYPE=local
 VITE_SYNC_ENABLED=false
 
-# Integraciones opcionales
-VITE_GOOGLE_SHEETS_CLIENT_ID=
-VITE_GOOGLE_SHEETS_CLIENT_SECRET=
 ```
 
 Ejemplo con Turso:
@@ -91,9 +86,6 @@ VITE_SYNC_ENABLED=true
 VITE_TURSO_DATABASE_URL=libsql://mi-db-mi-org.turso.io
 VITE_TURSO_AUTH_TOKEN=eyJhbGciOi...
 
-# Integraciones opcionales
-VITE_GOOGLE_SHEETS_CLIENT_ID=
-VITE_GOOGLE_SHEETS_CLIENT_SECRET=
 ```
 
 Notas importantes:

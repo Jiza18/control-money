@@ -10,7 +10,6 @@
 | Enrutamiento | React Router DOM 7 |
 | BD local | IndexedDB (idb) |
 | BD nube | Turso (LibSQL) |
-| Auth externa | Google OAuth2 |
 | Fechas | date-fns 2.30 (es) |
 
 ---
@@ -63,13 +62,6 @@
 - Importar datos desde un archivo JSON
 - Limpiar toda la base de datos
 
-### Google Sheets
-
-- Autenticación OAuth2 con Google
-- Almacenamiento de credenciales: Client ID, Client Secret, Access Token, Refresh Token, Spreadsheet ID
-- Sincronización con Google Sheets (UI preparada)
-- Registro del último sync
-
 ---
 
 ## Características de UI/UX
@@ -94,7 +86,6 @@
 | `Balance` | amount, monthlyIncome, projectedAmount, realAmount |
 | `SavingsGoal` | targetAmount, currentAmount, monthlyContribution, targetDate, completed |
 | `CloudDbConfig` | provider (turso), url, authToken |
-| `GoogleSheetsConfig` | clientId, clientSecret, accessToken, spreadsheetId, sheetName |
 
 ### Patrón Repository
 
@@ -115,8 +106,7 @@ La capa de datos usa **Repository Pattern** con una factory que selecciona la im
 | `/` → `/expenses` | Redirección |
 | `/expenses` | Gestión de gastos |
 | `/savings` | Metas de ahorro |
-| `/configuration` | BD, Backup, Google Sheets |
-| `/oauth-callback` | Callback OAuth2 de Google |
+| `/configuration` | BD, Backup |
 
 ---
 
@@ -127,6 +117,4 @@ VITE_TURSO_DATABASE_URL=      # URL de la base de datos Turso
 VITE_TURSO_AUTH_TOKEN=        # Token de autenticación Turso
 VITE_DB_TYPE=local            # 'local' | 'turso'
 VITE_SYNC_ENABLED=true        # Habilitar sincronización automática
-VITE_GOOGLE_CLIENT_ID=        # Google OAuth Client ID
-VITE_GOOGLE_CLIENT_SECRET=    # Google OAuth Client Secret
 ```

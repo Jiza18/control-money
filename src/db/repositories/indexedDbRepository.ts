@@ -3,7 +3,7 @@ import {
   ExpenseRepository, 
   BalanceRepository, 
   SavingsRepository, 
-  GoogleSheetsRepository,
+  BudgetRepository,
   AccountRepository,
   SavingsMovementRepository,
   MonthPlanRepository,
@@ -13,7 +13,7 @@ import {
   Expense, 
   Balance, 
   SavingsGoal, 
-  GoogleSheetsConfig, 
+  CategoryBudget,
   Account,
   SavingsMovement,
   MonthPlan,
@@ -185,56 +185,43 @@ class IndexedDbSavingsRepository implements SavingsRepository {
   }
 }
 
-class IndexedDbGoogleSheetsRepository implements GoogleSheetsRepository {
-  async create(config: Omit<GoogleSheetsConfig, 'id'>): Promise<GoogleSheetsConfig> {
+class IndexedDbBudgetRepository implements BudgetRepository {
+  async create(budget: Omit<CategoryBudget, 'id'>): Promise<CategoryBudget> {
     const db = await getDB();
-    const id = await db.add('sheetConfig', config);
-    return { ...config, id } as GoogleSheetsConfig;
+    const id = await db.add('budgets', budget as CategoryBudget);
+    return { ...budget, id } as CategoryBudget;
   }
 
-  async update(config: GoogleSheetsConfig): Promise<GoogleSheetsConfig> {
+  async update(budget: CategoryBudget): Promise<CategoryBudget> {
     const db = await getDB();
-    await db.put('sheetConfig', config);
-    return config;
+    await db.put('budgets', budget);
+    return budget;
   }
 
   async delete(id: number): Promise<boolean> {
     try {
       const db = await getDB();
-      await db.delete('sheetConfig', id);
+      await db.delete('budgets', id);
       return true;
     } catch {
       return false;
     }
   }
 
-  async findById(id: number): Promise<GoogleSheetsConfig | undefined> {
+  async findById(id: number): Promise<CategoryBudget | undefined> {
     const db = await getDB();
-    return await db.get('sheetConfig', id);
+    return await db.get('budgets', id);
   }
 
-  async findAll(): Promise<GoogleSheetsConfig[]> {
+  async findAll(): Promise<CategoryBudget[]> {
     const db = await getDB();
-    return await db.getAll('sheetConfig');
+    return await db.getAll('budgets');
   }
 
-  async findByLastSync(): Promise<GoogleSheetsConfig[]> {
+  async findByCategory(category: string): Promise<CategoryBudget | undefined> {
     const db = await getDB();
-    return await db.getAllFromIndex('sheetConfig', 'lastSync');
-  }
-
-  async updateTokens(id: number, accessToken: string, refreshToken: string, expiry: Date): Promise<GoogleSheetsConfig> {
-    const config = await this.findById(id);
-    if (!config) throw new Error('Config not found');
-    
-    const updated = {
-      ...config,
-      accessToken,
-      refreshToken,
-      tokenExpiry: expiry
-    };
-    
-    return await this.update(updated);
+    const all = await db.getAllFromIndex('budgets', 'category', category);
+    return all[0];
   }
 }
 
@@ -379,7 +366,7 @@ class IndexedDbDatabaseOperations implements DatabaseOperations {
     await clearStore('accounts');
     await clearStore('savingsMovements');
     await clearStore('monthPlans');
-    await clearStore('sheetConfig');
+    await clearStore('budgets');
   }
 
   async backup(): Promise<string> {
@@ -410,7 +397,7 @@ export class IndexedDbRepository implements DatabaseRepository {
   public accounts: AccountRepository;
   public savingsMovements: SavingsMovementRepository;
   public monthPlans: MonthPlanRepository;
-  public googleSheets: GoogleSheetsRepository;
+  public budgets: BudgetRepository;
   public operations: DatabaseOperations;
 
   constructor() {
@@ -420,7 +407,7 @@ export class IndexedDbRepository implements DatabaseRepository {
     this.accounts = new IndexedDbAccountRepository();
     this.savingsMovements = new IndexedDbSavingsMovementRepository();
     this.monthPlans = new IndexedDbMonthPlanRepository();
-    this.googleSheets = new IndexedDbGoogleSheetsRepository();
+    this.budgets = new IndexedDbBudgetRepository();
     this.operations = new IndexedDbDatabaseOperations();
   }
 

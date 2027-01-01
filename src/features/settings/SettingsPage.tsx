@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bell, Bot, CreditCard, Database, EyeOff, FileSpreadsheet, HardDriveDownload, Moon, Sun, SunMoon, Target, Wallet } from 'lucide-react';
+import { Bell, Bot, CreditCard, Database, EyeOff, HardDriveDownload, Moon, Sun, SunMoon, Target, Wallet } from 'lucide-react';
 import { getCurrentBalance } from '../../db';
 import { getAllAccounts } from '../../db/accountsService';
 import { getAllBudgets } from '../../db/budgetServices';
@@ -15,9 +15,9 @@ import DatabaseStatus from './DatabaseStatus';
 import AccountsSheet from './AccountsSheet';
 import BudgetsSheet from './BudgetsSheet';
 import { AISheet, NotificationsSheet } from './AssistantsSheets';
-import { BackupSheet, DatabaseSheet, GoogleSheetsSheet } from './DataSheets';
+import { BackupSheet, DatabaseSheet } from './DataSheets';
 
-type SheetKey = 'balance' | 'accounts' | 'budgets' | 'notifications' | 'ai' | 'database' | 'backup' | 'sheets';
+type SheetKey = 'balance' | 'accounts' | 'budgets' | 'notifications' | 'ai' | 'database' | 'backup';
 
 interface Overview {
   balance: number | null;
@@ -143,7 +143,6 @@ export default function SettingsPage() {
           </div>
           <ListRow icon={<Database />} iconBg="#0891B2" title="Almacenamiento" subtitle="Local o nube, y sincronizar ambas" onClick={() => setOpen('database')} />
           <ListRow icon={<HardDriveDownload />} iconBg="#475569" title="Copia de seguridad" subtitle="Exportar, importar y zona de peligro" onClick={() => setOpen('backup')} />
-          <ListRow icon={<FileSpreadsheet />} iconBg="#15803D" title="Google Sheets" subtitle="Exportar e importar a una hoja" onClick={() => setOpen('sheets')} />
         </ListGroup>
 
         <div className="flex flex-col items-center gap-2 py-4 text-center">
@@ -160,7 +159,6 @@ export default function SettingsPage() {
       <AISheet open={open === 'ai'} onClose={close} />
       <DatabaseSheet open={open === 'database'} onClose={close} />
       <BackupSheet open={open === 'backup'} onClose={close} />
-      <GoogleSheetsSheet open={open === 'sheets'} onClose={close} />
     </div>
   );
 }
