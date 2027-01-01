@@ -47,6 +47,8 @@ export default function QuickEntrySheet({ open, onClose, onDetailed, onScan, onG
   const [frequent, setFrequent] = useState<FrequentExpense[]>([]);
   const [saving, setSaving] = useState(false);
   const [shake, setShake] = useState(0);
+  // Escribiendo con el teclado del móvil: el teclado numérico propio se oculta para dejar sitio
+  const [typing, setTyping] = useState(false);
 
   const amount = toNumber(text);
   const tracked = useMemo(() => accounts.filter(hasBalance), [accounts]);
@@ -58,6 +60,7 @@ export default function QuickEntrySheet({ open, onClose, onDetailed, onScan, onG
     setDescription('');
     setCategory(null);
     setMode('expense');
+    setTyping(false);
     Promise.all([getAllAccounts(), getFrequentExpenses()])
       .then(([acc, freq]) => {
         setAccounts(acc);
@@ -229,7 +232,7 @@ export default function QuickEntrySheet({ open, onClose, onDetailed, onScan, onG
       }
       footer={
         <div className="flex flex-col gap-3">
-          <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Teclado numérico">
+          <div className={cn('grid grid-cols-3 gap-1.5', typing && 'hidden')} role="group" aria-label="Teclado numérico">
             {KEYS.map((k) => (
               <motion.button
                 key={k}
@@ -316,6 +319,9 @@ export default function QuickEntrySheet({ open, onClose, onDetailed, onScan, onG
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 enterKeyHint="done"
+                onFocus={() => setTyping(true)}
+                onBlur={() => setTyping(false)}
+                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
                 className="h-11 rounded-2xl border border-line bg-card px-4 text-[16px] outline-none placeholder:text-fg-3 focus:ring-4 focus:ring-accent-soft"
               />
 
@@ -367,6 +373,9 @@ export default function QuickEntrySheet({ open, onClose, onDetailed, onScan, onG
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 enterKeyHint="done"
+                onFocus={() => setTyping(true)}
+                onBlur={() => setTyping(false)}
+                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
                 className="h-11 rounded-2xl border border-line bg-card px-4 text-[16px] outline-none placeholder:text-fg-3 focus:ring-4 focus:ring-accent-soft"
               />
               {byAccount ? (
