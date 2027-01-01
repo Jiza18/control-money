@@ -1,40 +1,26 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import App from './App';
-import GoogleSheetsConfig from './components/GoogleSheetsConfig';
-import Expenses from './components/Expenses';
-import Savings from './components/Savings';
-import OAuth2Callback from './components/OAuth2Callback';
+import HomePage from './features/home/HomePage';
+import ExpensesPage from './features/expenses/ExpensesPage';
+import SavingsPage from './features/savings/SavingsPage';
+import SettingsPage from './features/settings/SettingsPage';
+import OAuth2Callback from './features/settings/OAuth2Callback';
 
 export const router = createBrowserRouter([
   {
     path: '/',
     element: <App />,
     children: [
-      {
-        path: '',
-        element: <Navigate to="/expenses" replace />
-      },
-      {
-        path: 'expenses',
-        element: <Expenses />
-      },
-      {
-        path: 'savings',
-        element: <Savings />
-      },
-      {
-        path: 'configuration',
-        element: <GoogleSheetsConfig />
-      },
-      {
-        // Rutas que ya no existen (p. ej. /investments) llevan a Gastos
-        path: '*',
-        element: <Navigate to="/expenses" replace />
-      }
-    ]
+      { index: true, element: <HomePage /> },
+      { path: 'expenses', element: <ExpensesPage /> },
+      { path: 'savings', element: <SavingsPage /> },
+      { path: 'configuration', element: <SettingsPage /> },
+      // Rutas que ya no existen (p. ej. /investments) llevan a Inicio
+      { path: '*', element: <Navigate to="/" replace /> },
+    ],
   },
   {
     path: '/oauth-callback',
-    element: <OAuth2Callback />
-  }
+    element: <OAuth2Callback />,
+  },
 ]);
