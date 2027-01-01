@@ -11,3 +11,10 @@ createRoot(document.getElementById('root')!).render(
     <RouterProvider router={router} />
   </StrictMode>
 );
+
+// App instalable y sin conexión (solo en producción: en desarrollo la caché estorbaría)
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((error) => console.error('Error registrando el service worker:', error));
+  });
+}
