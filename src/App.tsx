@@ -7,6 +7,7 @@ import { PrivacyProvider } from './contexts/PrivacyContext';
 import { usePaymentReminders } from './hooks/usePaymentReminders';
 import { ThemeProvider, useThemeMode } from './lib/theme';
 import { ActionsProvider } from './features/shell/ActionsContext';
+import { CategoriesProvider } from './features/categories/CategoriesProvider';
 import Sidebar from './features/shell/Sidebar';
 import TabBar from './features/shell/TabBar';
 
@@ -42,30 +43,32 @@ function Shell() {
   }, []);
 
   return (
-    <ActionsProvider>
-      <Sidebar />
-      <main className="min-h-dvh lg:pl-[260px]">
-        <div
-          className="pb-tabbar mx-auto w-full max-w-5xl px-5 lg:px-10 lg:pb-16"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top) + 20px)' }}
-        >
-          <AnimatedOutlet />
-        </div>
-      </main>
-      <TabBar />
-      <Toaster
-        theme={resolved}
-        position="bottom-center"
-        offset={24}
-        mobileOffset={{ bottom: 'calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 22px)' }}
-        toastOptions={{
-          classNames: {
-            toast: '!rounded-2xl !border !border-line !bg-card !text-fg !shadow-float !font-sans !text-[13.5px] !font-medium',
-            description: '!text-fg-3',
-          },
-        }}
-      />
-    </ActionsProvider>
+    <CategoriesProvider>
+      <ActionsProvider>
+        <Sidebar />
+        <main className="min-h-dvh lg:pl-[260px]">
+          <div
+            className="pb-tabbar mx-auto w-full max-w-5xl px-5 lg:px-10 lg:pb-16"
+            style={{ paddingTop: 'calc(env(safe-area-inset-top) + 20px)' }}
+          >
+            <AnimatedOutlet />
+          </div>
+        </main>
+        <TabBar />
+        <Toaster
+          theme={resolved}
+          position="bottom-center"
+          offset={24}
+          mobileOffset={{ bottom: 'calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 22px)' }}
+          toastOptions={{
+            classNames: {
+              toast: '!rounded-2xl !border !border-line !bg-card !text-fg !shadow-float !font-sans !text-[13.5px] !font-medium',
+              description: '!text-fg-3',
+            },
+          }}
+        />
+      </ActionsProvider>
+    </CategoriesProvider>
   );
 }
 

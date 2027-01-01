@@ -8,7 +8,7 @@ import { notifyExpensesChanged, notifySavingsChanged } from '../../lib/events';
 import { useToast } from '../../contexts/ToastContext';
 import ExpenseFormSheet from '../expenses/ExpenseFormSheet';
 import GoalFormSheet from '../savings/GoalFormSheet';
-import QuickAddSheet from './QuickAddSheet';
+import QuickEntrySheet from './QuickEntrySheet';
 
 type Prefill = Partial<Omit<Expense, 'id'>>;
 
@@ -115,10 +115,10 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
 
       <input ref={fileInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFile} />
 
-      <QuickAddSheet
+      <QuickEntrySheet
         open={quickAdd}
         onClose={() => setQuickAdd(false)}
-        onManual={() => openExpenseForm()}
+        onDetailed={() => openExpenseForm()}
         onScan={() => startScan()}
         onGoal={() => openGoalForm()}
       />

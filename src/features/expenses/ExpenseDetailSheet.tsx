@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CalendarDays, CreditCard, Pencil, PiggyBank, Repeat, Tag, Timer, Trash2 } from 'lucide-react';
 import type { Account, Expense } from '../../db/config';
-import { deleteExpense } from '../../db';
+import { deleteExpenseWithRefund } from '../../db/quickExpenses';
 import { frequencyLabel } from '../../lib/categories';
 import { longDate, monthName } from '../../lib/dates';
 import { notifyExpensesChanged } from '../../lib/events';
@@ -78,7 +78,7 @@ export default function ExpenseDetailSheet({ expense, month, accounts, onClose, 
     if (!e.id) return;
     setBusy(true);
     try {
-      await deleteExpense(e.id);
+      await deleteExpenseWithRefund(e);
       notifyExpensesChanged();
       toast.success('Gasto eliminado');
       onClose();

@@ -16,12 +16,18 @@ import { isPaidIn, type AccountBucket } from './monthMath';
 import ExpenseRow from './ExpenseRow';
 import ExpenseDetailSheet from './ExpenseDetailSheet';
 import MonthForecast from './MonthForecast';
+import PaymentCalendar from './PaymentCalendar';
+import RecurringOverview from './RecurringOverview';
+import ComparisonCard from '../insights/ComparisonCard';
+import { usePreviousMonthExpenses } from '../insights/usePreviousMonth';
+import MovementsSection from '../movements/MovementsSection';
 import { cn } from '../../lib/cn';
 
 // La vista anual trae la librería de gráficas: se carga solo cuando se abre
 const AnnualOverview = lazy(() => import('./AnnualOverview'));
 
 type SortKey = 'date' | 'name' | 'amount';
+type View = 'monthly' | 'calendar' | 'recurring' | 'annual';
 const sortLabels: Record<SortKey, string> = { date: 'Fecha', name: 'Nombre', amount: 'Importe' };
 
 export default function ExpensesPage() {
@@ -31,7 +37,7 @@ export default function ExpensesPage() {
 
   const [month, setMonth] = useState(() => addMonths(new Date(), navState.monthOffset ?? 0));
   const [direction, setDirection] = useState(0);
-  const [view, setView] = useState<'monthly' | 'annual'>('monthly');
+  const [view, setView] = useState<View>('monthly');
   const [category, setCategory] = useState<string | null>(null);
   const [account, setAccount] = useState<number | 'none' | null>(navState.account ?? null);
   const [search, setSearch] = useState('');
@@ -40,6 +46,8 @@ export default function ExpensesPage() {
   const [detail, setDetail] = useState<{ id: number; mode: 'view' | 'amount' } | null>(null);
 
   const { expenses, accounts, loading, summary, toggle, replace } = useMonthExpenses(month);
+  const previous = usePreviousMonthExpenses(month);
+  const showMonth = view === 'monthly' || view === 'calendar';
 
   useEffect(() => {
     setViewMonth(month);
@@ -125,12 +133,14 @@ export default function ExpensesPage() {
             value={view}
             onChange={setView}
             options={[
-              { value: 'monthly', label: 'Mensual' },
-              { value: 'annual', label: 'Anual' },
+              { value: 'monthly', label: 'Mes' },
+              { value: 'calendar', label: 'Calendario' },
+              { value: 'recurring', label: 'Fijos' },
+              { value: 'annual', label: 'Año' },
             ]}
-            className="sm:w-64"
+            className="sm:w-[420px]"
           />
-          {view === 'monthly' && (
+          {showMonth && (
             <div className="flex h-11 flex-1 items-center justify-between gap-1 rounded-2xl bg-card-2 px-1 sm:max-w-xs">
               <IconButton label="Mes anterior" size="sm" onClick={() => changeMonth(-1)}>
                 <ChevronLeft />
@@ -186,6 +196,27 @@ export default function ExpensesPage() {
         <Suspense fallback={<Skeleton className="h-64 rounded-[24px]" />}>
           <AnnualOverview />
         </Suspense>
+      ) : view === 'recurring' ? (
+        <RecurringOverview accounts={accounts} />
+      ) : view === 'calendar' ? (
+        <AnimatePresence mode="wait" initial={false} custom={direction}>
+          <motion.div
+            key={month.toISOString().slice(0, 7)}
+            initial={{ opacity: 0, x: direction * 28 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: direction * -28 }}
+            transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+          >
+            <PaymentCalendar
+              month={month}
+              expenses={expenses}
+              accounts={accounts}
+              loading={loading}
+              onToggle={toggle}
+              onOpen={(e) => e.id && setDetail({ id: e.id, mode: 'view' })}
+            />
+          </motion.div>
+        </AnimatePresence>
       ) : (
         <AnimatePresence mode="wait" initial={false} custom={direction}>
           <motion.div
@@ -242,6 +273,8 @@ export default function ExpensesPage() {
                 </Card>
               </Section>
             )}
+
+            {!isForecast && <ComparisonCard month={month} expenses={expenses} previous={previous} />}
 
             {/* Lista */}
             <section className="flex flex-col gap-3">
@@ -340,6 +373,8 @@ export default function ExpensesPage() {
                 </div>
               )}
             </section>
+
+            {!isForecast && <MovementsSection month={month} accounts={accounts} />}
           </motion.div>
         </AnimatePresence>
       )}

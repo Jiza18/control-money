@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import type { Account, Expense } from '../../db/config';
 import { addExpense, updateExpense } from '../../db';
 import { getAllAccounts } from '../../db/accountsService';
-import { CATEGORIES, FREQUENCIES, categoryStyle, tint } from '../../lib/categories';
+import { FREQUENCIES, allCategories, categoryShortLabel, categoryStyle, tint } from '../../lib/categories';
 import { formatAmountInput, parseAmount } from '../../utils/formatters';
 import { Button, Chip, DateInput, Field, AmountInput, Sheet, SheetTitle, TextInput, Dot } from '../../ui';
 import { cn } from '../../lib/cn';
@@ -198,7 +198,7 @@ export default function ExpenseFormSheet({ open, onClose, onSaved, expense: edit
         {/* Categorías */}
         <Field label="Categoría" error={showErrors && errors.category ? 'Elige una categoría' : undefined}>
           <div className="grid grid-cols-4 gap-2">
-            {CATEGORIES.map((c) => {
+            {allCategories().map((c) => {
               const { icon: Icon, color } = categoryStyle(c);
               const selected = draft.category === c;
               return (
@@ -224,7 +224,7 @@ export default function ExpenseFormSheet({ open, onClose, onSaved, expense: edit
                     <Icon className="size-[18px]" strokeWidth={2.2} />
                   </span>
                   <span className={cn('w-full truncate text-center text-[11.5px] font-semibold', selected ? 'text-fg' : 'text-fg-2')}>
-                    {c === 'Entretenimiento' ? 'Ocio' : c}
+                    {categoryShortLabel(c)}
                   </span>
                 </motion.button>
               );

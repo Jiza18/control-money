@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bell, Bot, CreditCard, Database, EyeOff, HardDriveDownload, Moon, Sun, SunMoon, Target, Wallet } from 'lucide-react';
+import { Bell, Bot, CreditCard, Shapes, Database, EyeOff, HardDriveDownload, Moon, Sun, SunMoon, Target, Wallet } from 'lucide-react';
 import { getCurrentBalance } from '../../db';
 import { getAllAccounts } from '../../db/accountsService';
 import { getAllBudgets } from '../../db/budgetServices';
@@ -14,10 +14,12 @@ import LogoMark from '../shell/LogoMark';
 import DatabaseStatus from './DatabaseStatus';
 import AccountsSheet from './AccountsSheet';
 import BudgetsSheet from './BudgetsSheet';
+import CategoriesSheet from './CategoriesSheet';
+import { useCustomCategories } from '../categories/CategoriesProvider';
 import { AISheet, NotificationsSheet } from './AssistantsSheets';
 import { BackupSheet, DatabaseSheet } from './DataSheets';
 
-type SheetKey = 'balance' | 'accounts' | 'budgets' | 'notifications' | 'ai' | 'database' | 'backup';
+type SheetKey = 'balance' | 'accounts' | 'budgets' | 'categories' | 'notifications' | 'ai' | 'database' | 'backup';
 
 interface Overview {
   balance: number | null;
@@ -31,6 +33,7 @@ export default function SettingsPage() {
   const { preference, setPreference } = useThemeMode();
   const { privacyMode, togglePrivacy } = usePrivacy();
   const [open, setOpen] = useState<SheetKey | null>(null);
+  const customCategories = useCustomCategories();
   const [overview, setOverview] = useState<Overview>({ balance: null, income: null, accounts: 0, budgets: 0, aiReady: false });
   const notifications = typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported';
 
@@ -116,6 +119,14 @@ export default function SettingsPage() {
             value={overview.budgets > 0 ? `${overview.budgets} activos` : undefined}
             onClick={() => setOpen('budgets')}
           />
+          <ListRow
+            icon={<Shapes />}
+            iconBg="#DB2777"
+            title="Categorías"
+            subtitle="Crea las tuyas con icono y color"
+            value={customCategories.length > 0 ? `${customCategories.length} propias` : undefined}
+            onClick={() => setOpen('categories')}
+          />
         </ListGroup>
 
         <ListGroup title="Asistentes">
@@ -155,6 +166,7 @@ export default function SettingsPage() {
       <BalanceSheet open={open === 'balance'} onClose={close} />
       <AccountsSheet open={open === 'accounts'} onClose={close} />
       <BudgetsSheet open={open === 'budgets'} onClose={close} />
+      <CategoriesSheet open={open === 'categories'} onClose={close} />
       <NotificationsSheet open={open === 'notifications'} onClose={close} />
       <AISheet open={open === 'ai'} onClose={close} />
       <DatabaseSheet open={open === 'database'} onClose={close} />

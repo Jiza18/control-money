@@ -1,3 +1,5 @@
+import { allCategories } from '../lib/categories';
+
 export interface ParsedReceipt {
   amount: number | null;
   description: string;
@@ -6,15 +8,6 @@ export interface ParsedReceipt {
   notes: string;
 }
 
-const CATEGORIES = [
-  'Préstamos',
-  'Gastos Fijos',
-  'Comida',
-  'Transporte',
-  'Entretenimiento',
-  'Salud',
-  'Otros',
-];
 
 export async function resizeImage(
   file: File,
@@ -79,7 +72,7 @@ export async function parseReceiptWithAI(
               text: `Analiza este ticket o recibo y extrae la información del gasto. Devuelve ÚNICAMENTE un objeto JSON con estos campos exactos:
 - "amount": número decimal (importe total en euros, null si no es visible)
 - "description": string (descripción breve del comercio o producto, máx 60 caracteres)
-- "category": string (elige una de estas: ${CATEGORIES.join(', ')})
+- "category": string (elige una de estas: ${allCategories().join(', ')})
 - "date": string (formato YYYY-MM-DD, null si no aparece)
 - "notes": string (observaciones adicionales, cadena vacía si no hay nada)
 
@@ -111,7 +104,7 @@ Responde SOLO con el JSON, sin markdown ni explicación.`,
   return {
     amount: typeof parsed.amount === 'number' ? parsed.amount : null,
     description: typeof parsed.description === 'string' ? parsed.description : '',
-    category: CATEGORIES.includes(parsed.category ?? '') ? parsed.category! : 'Otros',
+    category: allCategories().includes(parsed.category ?? '') ? parsed.category! : 'Otros',
     date: typeof parsed.date === 'string' ? parsed.date : null,
     notes: typeof parsed.notes === 'string' ? parsed.notes : '',
   };

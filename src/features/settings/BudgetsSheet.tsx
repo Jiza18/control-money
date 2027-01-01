@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CategoryBudget } from '../../db/config';
 import { deleteBudget, getAllBudgets, saveBudget } from '../../db/budgetServices';
-import { CATEGORIES } from '../../lib/categories';
+import { allCategories } from '../../lib/categories';
 import { CategoryIcon, InlineAmount, Sheet } from '../../ui';
 import { useToast } from '../../contexts/ToastContext';
 
@@ -47,7 +47,7 @@ export default function BudgetsSheet({ open, onClose }: { open: boolean; onClose
   return (
     <Sheet open={open} onClose={onClose} title="Presupuestos" description="Límite de gasto mensual por categoría. Déjalo vacío para no tener límite.">
       <div className="card mt-1 divide-y divide-line overflow-hidden">
-        {CATEGORIES.map((c) => (
+        {allCategories().map((c) => (
           <div key={c} className="flex items-center gap-3 px-4 py-2.5">
             <CategoryIcon category={c} size={36} />
             <span className="min-w-0 flex-1">

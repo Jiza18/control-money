@@ -16,6 +16,10 @@ import { Button, Card, EmptyState, IconButton, Money, PageHeader, ProgressBar, R
 import PayrollCard from './PayrollCard';
 import BalanceSheet from './BalanceSheet';
 import { cn } from '../../lib/cn';
+import { dailyAllowance, upcomingPayments } from '../insights/insights';
+import ComparisonCard from '../insights/ComparisonCard';
+import { usePreviousMonthExpenses } from '../insights/usePreviousMonth';
+import ReconcileSheet from '../movements/ReconcileSheet';
 
 const stagger = {
   hidden: {},
@@ -31,9 +35,11 @@ export default function HomePage() {
   const [month] = useState(() => new Date());
   const { expenses, balance, accounts, loading, summary, toggle, replace } = useMonthExpenses(month);
   const { goals } = useSavings();
-  const { openExpenseForm, openQuickAdd } = useActions();
+  const { openExpenseForm, openGoalForm } = useActions();
   const { privacyMode, togglePrivacy } = usePrivacy();
   const [balanceOpen, setBalanceOpen] = useState(false);
+  const [reconcileOpen, setReconcileOpen] = useState(false);
+  const previous = usePreviousMonthExpenses(month);
   const [detailId, setDetailId] = useState<number | null>(null);
   const detail = detailId != null ? expenses.find((e) => e.id === detailId) ?? null : null;
 
@@ -45,6 +51,17 @@ export default function HomePage() {
         .sort((a, b) => new Date(a.date).getDate() - new Date(b.date).getDate() || b.amount - a.amount),
     [expenses, month]
   );
+  const groups = useMemo(() => {
+    const { overdue, soon } = upcomingPayments(expenses, month);
+    const shown = new Set([...overdue, ...soon].map((p) => p.expense));
+    return [
+      { key: 'overdue', title: 'Atrasados', items: overdue.map((p) => p.expense) },
+      { key: 'soon', title: 'Próximos 7 días', items: soon.map((p) => p.expense) },
+      { key: 'later', title: 'Más adelante', items: pending.filter((e) => !shown.has(e)) },
+    ].filter((g) => g.items.length > 0);
+  }, [expenses, month, pending]);
+  const weekTotal = groups.find((g) => g.key === 'soon')?.items.reduce((s, e) => s + e.amount, 0) ?? 0;
+  const allowance = useMemo(() => dailyAllowance(expenses, summary.realBalance, new Date()), [expenses, summary.realBalance]);
   const byAccount = hasAccountBalances(accounts);
   const tracked = accounts.filter(hasBalance);
   const noBalance = !balance || (balance.amount === 0 && !byAccount);
@@ -128,6 +145,44 @@ export default function HomePage() {
                   </div>
                 )}
 
+                {!noBalance && !loading && (
+                  <div className="mt-3 rounded-2xl bg-white/[0.06] p-3">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-[12px] font-medium text-white/50">{allowance.leftToday >= 0 ? 'Hoy puedes gastar' : 'Hoy te has pasado'}</span>
+                      <span className="text-[11.5px] text-white/45">
+                        <Money value={allowance.perDay} tone="inherit" className="text-white/75" />
+                        /día · {allowance.daysLeft} {allowance.daysLeft === 1 ? 'día' : 'días'}
+                      </span>
+                    </div>
+                    <Money
+                      value={Math.abs(allowance.leftToday)}
+                      tone="inherit"
+                      animated
+                      className={cn('mt-0.5 block text-[22px] font-bold tracking-tight', allowance.leftToday < 0 ? 'text-[#FCA5A5]' : 'text-[#C8F169]')}
+                    />
+                    {allowance.perDay > 0 && (
+                      <ProgressBar
+                        value={Math.min((allowance.spentToday / allowance.perDay) * 100, 100)}
+                        color={allowance.leftToday < 0 ? '#FCA5A5' : '#C8F169'}
+                        track="rgb(255 255 255 / 0.1)"
+                        height={4}
+                        className="mt-2"
+                        label={`Gastado hoy ${Math.round((allowance.spentToday / allowance.perDay) * 100)}% de lo diario`}
+                      />
+                    )}
+                    <div className="mt-1.5 text-[11.5px] text-white/45">
+                      {allowance.perDay === 0 ? (
+                        'No te queda margen hasta fin de mes'
+                      ) : (
+                        <>
+                          Gastado hoy <Money value={allowance.spentToday} tone="inherit" className="text-white/75" /> · este mes en el día a día{' '}
+                          <Money value={allowance.spentThisMonth} tone="inherit" className="text-white/75" />
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 <div className="mt-5">
                   <div className="mb-2 flex items-center justify-between text-[12px] font-medium text-white/55">
                     <span>
@@ -152,9 +207,16 @@ export default function HomePage() {
               <Section
                 title="Tus cuentas"
                 action={
-                  <button type="button" onClick={() => setBalanceOpen(true)} className="text-[13.5px] font-semibold text-accent-ink">
-                    Editar saldos
-                  </button>
+                  <span className="flex items-center gap-3">
+                    {tracked.length > 0 && (
+                      <button type="button" onClick={() => setReconcileOpen(true)} className="text-[13.5px] font-semibold text-accent-ink">
+                        Cuadrar
+                      </button>
+                    )}
+                    <button type="button" onClick={() => setBalanceOpen(true)} className="text-[13.5px] font-semibold text-accent-ink">
+                      Editar saldos
+                    </button>
+                  </span>
                 }
               >
                 <div className="-mx-5 flex snap-x gap-3 overflow-x-auto px-5 pb-1 no-scrollbar lg:mx-0 lg:grid lg:grid-cols-2 lg:px-0">
@@ -205,7 +267,17 @@ export default function HomePage() {
           <motion.div variants={item}>
             <Section
               title="Por pagar este mes"
-              subtitle={pending.length > 0 ? `${pending.length} ${pending.length === 1 ? 'pago pendiente' : 'pagos pendientes'}` : undefined}
+              subtitle={
+                pending.length > 0 ? (
+                  weekTotal > 0 ? (
+                    <>
+                      Esta semana <Money value={weekTotal} tone="inherit" className="font-semibold text-fg-2" /> · {pending.length} en total
+                    </>
+                  ) : (
+                    `${pending.length} ${pending.length === 1 ? 'pago pendiente' : 'pagos pendientes'}`
+                  )
+                ) : undefined
+              }
               action={
                 <button type="button" onClick={() => navigate('/expenses')} className="inline-flex items-center gap-0.5 text-[13.5px] font-semibold text-accent-ink">
                   Ver todo <ChevronRight className="size-4" />
@@ -229,19 +301,44 @@ export default function HomePage() {
                 ) : pending.length === 0 ? (
                   <EmptyState icon={<PartyPopper />} title="¡Todo pagado!" description={`No te queda nada pendiente en ${monthName(month)}.`} />
                 ) : (
-                  <div className="divide-y divide-line">
-                    <AnimatePresence initial={false}>
-                      {pending.slice(0, 6).map((e) => (
-                        <ExpenseRow
-                          key={e.id}
-                          expense={e}
-                          paid={false}
-                          account={e.accountId != null ? accountsById.get(e.accountId) : undefined}
-                          onToggle={() => toggle(e)}
-                          onOpen={() => setDetailId(e.id ?? null)}
-                        />
-                      ))}
-                    </AnimatePresence>
+                  <div>
+                    {(() => {
+                      // Como mucho 6 filas, repartidas por grupos en orden
+                      let left = 6;
+                      return groups.map((g) => {
+                        const rows = g.items.slice(0, Math.max(left, 0));
+                        left -= rows.length;
+                        if (rows.length === 0) return null;
+                        return (
+                          <div key={g.key}>
+                            {groups.length > 1 && (
+                              <div
+                                className={cn(
+                                  'border-b border-line px-4 pt-3 pb-1.5 text-[11.5px] font-semibold tracking-wide uppercase',
+                                  g.key === 'overdue' ? 'text-neg' : 'text-fg-3'
+                                )}
+                              >
+                                {g.title}
+                              </div>
+                            )}
+                            <div className="divide-y divide-line border-b border-line last:border-b-0">
+                              <AnimatePresence initial={false}>
+                                {rows.map((e) => (
+                                  <ExpenseRow
+                                    key={e.id}
+                                    expense={e}
+                                    paid={false}
+                                    account={e.accountId != null ? accountsById.get(e.accountId) : undefined}
+                                    onToggle={() => toggle(e)}
+                                    onOpen={() => setDetailId(e.id ?? null)}
+                                  />
+                                ))}
+                              </AnimatePresence>
+                            </div>
+                          </div>
+                        );
+                      });
+                    })()}
                     {pending.length > 6 && (
                       <button
                         type="button"
@@ -259,6 +356,12 @@ export default function HomePage() {
         </div>
 
         <div className="flex flex-col gap-6">
+          {previous && previous.length > 0 && expenses.length > 0 && (
+            <motion.div variants={item}>
+              <ComparisonCard month={month} expenses={expenses} previous={previous} limit={3} />
+            </motion.div>
+          )}
+
           {/* Presupuestos */}
           {summary.budgets.length > 0 && (
             <motion.div variants={item}>
@@ -300,7 +403,7 @@ export default function HomePage() {
                     icon={<PiggyBank />}
                     title="Sin metas todavía"
                     description="Crea una meta y sigue cuánto te falta."
-                    action={<Button variant="secondary" onClick={openQuickAdd} icon={<Plus />}>Crear meta</Button>}
+                    action={<Button variant="secondary" onClick={() => openGoalForm()} icon={<Plus />}>Crear meta</Button>}
                   />
                 ) : (
                   <>
@@ -355,6 +458,7 @@ export default function HomePage() {
       </motion.div>
 
       <BalanceSheet open={balanceOpen} onClose={() => setBalanceOpen(false)} />
+      <ReconcileSheet open={reconcileOpen} onClose={() => setReconcileOpen(false)} />
       <ExpenseDetailSheet expense={detail} month={month} accounts={accounts} onClose={() => setDetailId(null)} onToggle={toggle} onChanged={replace} />
     </div>
   );
