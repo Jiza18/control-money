@@ -81,8 +81,8 @@ export default function HomePage() {
     <div>
       <PageHeader title={greeting()} eyebrow={todayLabel()} actions={privacyButton} />
 
-      <motion.div variants={stagger} initial="hidden" animate="show" className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start">
-        <div className="flex flex-col gap-6">
+      <motion.div variants={stagger} initial="hidden" animate="show" className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start">
+        <div className="flex min-w-0 flex-col gap-6">
           {/* Hero: lo que te queda este mes */}
           <motion.div variants={item}>
             <div className="relative overflow-hidden rounded-[30px] bg-hero p-5 text-hero-fg shadow-float ring-1 ring-white/[0.06] sm:p-6">
@@ -355,7 +355,7 @@ export default function HomePage() {
           </motion.div>
         </div>
 
-        <div className="flex flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-6">
           {previous && previous.length > 0 && expenses.length > 0 && (
             <motion.div variants={item}>
               <ComparisonCard month={month} expenses={expenses} previous={previous} limit={3} />
