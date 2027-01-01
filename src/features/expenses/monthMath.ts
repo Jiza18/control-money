@@ -1,14 +1,13 @@
 import { isSameMonth } from 'date-fns';
 import type { Account, CategoryBudget, Expense } from '../../db/config';
 import { hasBalance } from '../../db/accountBalances';
+import { isPaidInMonth as isPaidIn } from '../../db/paymentStatus';
 
 // Cálculos del mes a partir de los gastos que devuelve getExpensesByMonth.
 // Son los mismos que hacía ExpenseList antes del rediseño.
 
-export const paymentFor = (expense: Expense, month: Date) =>
-  expense.paymentHistory?.find((record) => isSameMonth(new Date(record.date), month));
-
-export const isPaidIn = (expense: Expense, month: Date) => Boolean(paymentFor(expense, month)?.isPaid);
+// La regla de pagado vive en la capa de datos para que la previsión use exactamente la misma
+export { paymentRecordFor as paymentFor, isPaidInMonth as isPaidIn } from '../../db/paymentStatus';
 
 export interface AccountBucket {
   key: number | 'none';

@@ -1,7 +1,8 @@
-import { addMonths, format, isSameMonth, startOfMonth } from 'date-fns';
+import { addMonths, format, startOfMonth } from 'date-fns';
 import { Account, Expense, MonthPlan } from './config';
 import { getCurrentRepository, getExpensesByMonth } from './repositoryAdapter';
 import { adjustAccountBalance, applyToBalance, hasBalance } from './accountBalances';
+import { isPaidInMonth } from './paymentStatus';
 
 // Previsión de meses futuros encadenada: cada mes empieza con lo que le quede al anterior.
 //
@@ -56,13 +57,6 @@ export interface ProjectionInput {
   expensesByMonth: Expense[][];
 }
 
-function isPaidIn(expense: Expense, month: Date) {
-  if (expense.frequency === 'one-time') {
-    return Boolean(expense.isPaid) || Boolean(expense.paymentHistory?.some((r) => isSameMonth(new Date(r.date), month) && r.isPaid));
-  }
-  return Boolean(expense.isPaid);
-}
-
 // Lo pendiente de un mes, en total y por cuenta con saldo. Lo ya pagado no cuenta: o ya se
 // descontó del saldo de su cuenta o ya no está en el saldo actual.
 function pendingOf(expenses: Expense[], month: Date, tracked: Set<number>) {
@@ -70,7 +64,7 @@ function pendingOf(expenses: Expense[], month: Date, tracked: Set<number>) {
   let other = 0;
   const byAccount = new Map<number, number>();
   for (const e of expenses) {
-    if (isPaidIn(e, month)) continue;
+    if (isPaidInMonth(e, month)) continue;
     total += e.amount;
     if (e.accountId != null && tracked.has(e.accountId)) {
       byAccount.set(e.accountId, (byAccount.get(e.accountId) ?? 0) + e.amount);

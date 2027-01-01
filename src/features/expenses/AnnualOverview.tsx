@@ -4,10 +4,13 @@ import { ChevronDown } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { eachMonthOfInterval, endOfYear, format, isSameMonth, startOfYear } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { getCurrentBalance, getExpensesByMonth } from '../../db';
+import { getExpensesByMonth } from '../../db';
+import { getMonthForecasts, monthKey, MONTH_PLAN_CHANGED_EVENT } from '../../db/monthProjection';
+import { ACCOUNTS_CHANGED_EVENT, BALANCE_CHANGED_EVENT } from '../../db/accountBalances';
+import { isPaidInMonth } from '../../db/paymentStatus';
 import { formatCurrency } from '../../utils/formatters';
 import { categoryStyle } from '../../lib/categories';
-import { DB_TYPE_CHANGED, EXPENSES_CHANGED, useEvents } from '../../lib/events';
+import { BALANCE_UPDATED, DB_TYPE_CHANGED, EXPENSES_CHANGED, useEvents } from '../../lib/events';
 import { usePrivacy } from '../../contexts/PrivacyContext';
 import { useThemeMode } from '../../lib/theme';
 import { Card, CategoryIcon, Money, ProgressBar, Section, Skeleton } from '../../ui';
@@ -17,7 +20,6 @@ interface MonthData {
   total: number;
   totalPaid: number;
   byCategory: Record<string, number>;
-  byCategoryPaid: Record<string, number>;
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -26,13 +28,15 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const axisLabel = (v: number) =>
   Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1 })} mil` : `${v.toLocaleString('es-ES')} €`;
 
-// Resumen del año en curso. Cálculos iguales que antes del rediseño.
+// Resumen del año en curso. «Te quedará» sale de la previsión encadenada (la misma que usa Gastos en
+// los meses futuros): el mes actual es el saldo menos lo pendiente y cada mes siguiente arrastra el anterior.
 export default function AnnualOverview() {
   const [year] = useState(() => new Date());
   const months = useMemo(() => eachMonthOfInterval({ start: startOfYear(year), end: endOfYear(year) }), [year]);
   const [data, setData] = useState<Record<string, MonthData>>({});
   const [categories, setCategories] = useState<string[]>([]);
-  const [balance, setBalance] = useState<{ amount: number; monthlyIncome: number } | null>(null);
+  // Lo que quedará a fin de cada mes, del mes en curso a diciembre (clave yyyy-MM)
+  const [endByMonth, setEndByMonth] = useState<Record<string, number>>({});
   const [selected, setSelected] = useState<string[]>(() => months.map((m) => format(m, 'yyyy-MM')));
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -46,21 +50,19 @@ export default function AnnualOverview() {
       for (const month of months) {
         const key = format(month, 'yyyy-MM');
         const list = await getExpensesByMonth(month);
-        monthly[key] = { total: 0, totalPaid: 0, byCategory: {}, byCategoryPaid: {} };
+        monthly[key] = { total: 0, totalPaid: 0, byCategory: {} };
         list.forEach((expense) => {
           const { category, amount } = expense;
           all.add(category);
-          const record = expense.paymentHistory?.find((r) => format(new Date(r.date), 'yyyy-MM') === key);
-          const isPaid = record?.isPaid || false;
           monthly[key].total += amount;
-          if (isPaid) monthly[key].totalPaid += amount;
+          if (isPaidInMonth(expense, month)) monthly[key].totalPaid += amount;
           monthly[key].byCategory[category] = (monthly[key].byCategory[category] || 0) + amount;
-          if (isPaid) monthly[key].byCategoryPaid[category] = (monthly[key].byCategoryPaid[category] || 0) + amount;
         });
       }
+      const forecasts = await getMonthForecasts(months[months.length - 1]);
       setCategories(Array.from(all));
       setData(monthly);
-      setBalance(await getCurrentBalance());
+      setEndByMonth(Object.fromEntries(forecasts.map((f) => [monthKey(f.month), f.end])));
     } catch (error) {
       console.error('Error loading expenses:', error);
     } finally {
@@ -71,7 +73,10 @@ export default function AnnualOverview() {
   useEffect(() => {
     load();
   }, [load]);
-  useEvents({ window: [DB_TYPE_CHANGED], document: [EXPENSES_CHANGED] }, load);
+  useEvents(
+    { window: [DB_TYPE_CHANGED, MONTH_PLAN_CHANGED_EVENT, ACCOUNTS_CHANGED_EVENT, BALANCE_CHANGED_EVENT], document: [EXPENSES_CHANGED, BALANCE_UPDATED] },
+    load
+  );
 
   const toggleMonth = (key: string) => setSelected((prev) => (prev.includes(key) ? prev.filter((m) => m !== key) : [...prev, key]));
 
@@ -81,26 +86,10 @@ export default function AnnualOverview() {
       return acc + Object.values(data[key]?.byCategory || {}).reduce((s, a) => s + a, 0);
     }, 0);
 
-  // Balance real del mes (misma regla que antes: 0 si todo está pagado)
-  const realBalance = (month: Date) => {
-    const key = format(month, 'yyyy-MM');
-    const m = data[key] || { total: 0, totalPaid: 0 };
-    if (m.total === m.totalPaid) return 0;
-    const pending = m.total - m.totalPaid;
-    return balance?.amount ? (isSameMonth(month, new Date()) ? balance.amount - pending : balance.monthlyIncome - pending) : 0;
-  };
-  const projectedBalance = (key: string) => {
-    const m = data[key] || { total: 0 };
-    return balance?.monthlyIncome ? balance.monthlyIncome - m.total : 0;
-  };
-
   const totalPaid = selected.reduce((acc, key) => acc + (data[key]?.totalPaid || 0), 0);
-  const totalProjected = selected.reduce((acc, key) => acc + projectedBalance(key), 0);
-  const totalReal = selected.reduce((acc, key) => {
-    const month = months.find((m) => format(m, 'yyyy-MM') === key);
-    return month ? acc + realBalance(month) : acc;
-  }, 0);
   const grandTotal = filteredTotal();
+  const totalPending = grandTotal - totalPaid;
+  const yearEnd = endByMonth[format(months[months.length - 1], 'yyyy-MM')];
 
   const chartData = months.map((month) => {
     const key = format(month, 'yyyy-MM');
@@ -158,12 +147,18 @@ export default function AnnualOverview() {
           {[
             { label: 'Total gastos', value: grandTotal },
             { label: 'Total pagado', value: totalPaid, tone: 'pos' as const },
-            { label: 'Balance real', value: totalReal, tone: totalReal < 0 ? ('neg' as const) : undefined },
-            { label: 'Proyectado', value: totalProjected, tone: totalProjected < 0 ? ('neg' as const) : undefined },
+            { label: 'Pendiente', value: totalPending, tone: totalPending > 0 ? ('warn' as const) : undefined },
+            {
+              label: 'A fin de año',
+              value: yearEnd ?? 0,
+              tone: (yearEnd ?? 0) < 0 ? ('neg' as const) : undefined,
+              hint: 'Previsión a 31 de diciembre',
+            },
           ].map((s) => (
             <Card key={s.label} className="p-4">
               <div className="text-[12.5px] font-medium text-fg-3">{s.label}</div>
               <Money value={s.value} animated tone={s.tone ?? 'default'} className="mt-1 block text-[20px] font-bold" />
+              {'hint' in s && <div className="mt-0.5 text-[11.5px] text-fg-3">{s.hint}</div>}
             </Card>
           ))}
         </div>
@@ -255,8 +250,8 @@ export default function AnnualOverview() {
             const d = data[key];
             const on = selected.includes(key);
             const open = expanded === key;
-            const real = on ? realBalance(m) : 0;
-            const projected = on ? projectedBalance(key) : 0;
+            const end = endByMonth[key];
+            const pending = (d?.total || 0) - (d?.totalPaid || 0);
             return (
               <div key={key} className={cn(!on && 'opacity-45')}>
                 <button type="button" onClick={() => setExpanded(open ? null : key)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-card-2/60">
@@ -267,7 +262,16 @@ export default function AnnualOverview() {
                   <div className="min-w-0 flex-1 text-right">
                     <Money value={d?.total || 0} className="block text-[14.5px] font-semibold" />
                     <div className="text-[12px] text-fg-3">
-                      pagado <Money value={d?.totalPaid || 0} tone="muted" />
+                      {end !== undefined ? (
+                        <>
+                          {end < 0 ? 'te faltan ' : 'te quedará '}
+                          <Money value={Math.abs(end)} tone={end < 0 ? 'neg' : 'muted'} />
+                        </>
+                      ) : (
+                        <>
+                          pagado <Money value={d?.totalPaid || 0} tone="muted" />
+                        </>
+                      )}
                     </div>
                   </div>
                   <ChevronDown className={cn('size-4 shrink-0 text-fg-3 transition-transform', open && 'rotate-180')} />
@@ -293,13 +297,17 @@ export default function AnnualOverview() {
                         )}
                         <div className="mt-1 grid grid-cols-2 gap-2 border-t border-line pt-2">
                           <div>
-                            <div className="text-[11.5px] text-fg-3">Balance real</div>
-                            <Money value={real} tone={real < 0 ? 'neg' : 'default'} className="font-semibold" />
+                            <div className="text-[11.5px] text-fg-3">Pagado · pendiente</div>
+                            <span className="font-semibold">
+                              <Money value={d?.totalPaid || 0} /> · <Money value={pending} tone={pending > 0 ? 'warn' : 'default'} />
+                            </span>
                           </div>
-                          <div>
-                            <div className="text-[11.5px] text-fg-3">Proyectado</div>
-                            <Money value={projected} tone={projected < 0 ? 'neg' : 'default'} className="font-semibold" />
-                          </div>
+                          {end !== undefined && (
+                            <div>
+                              <div className="text-[11.5px] text-fg-3">{end < 0 ? 'Te faltarán' : 'Te quedará'}</div>
+                              <Money value={Math.abs(end)} tone={end < 0 ? 'neg' : 'pos'} className="font-semibold" />
+                            </div>
+                          )}
                         </div>
                       </div>
                     </motion.div>

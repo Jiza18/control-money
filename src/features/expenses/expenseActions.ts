@@ -2,6 +2,7 @@ import { isSameMonth } from 'date-fns';
 import type { Account, Expense, PaymentRecord } from '../../db/config';
 import { applyExpensePayment, hasAccountBalances } from '../../db/accountBalances';
 import { toggleSavingsExpensePayment } from '../../db/savingsMovementsService';
+import { isPaidInMonth, paymentRecordFor } from '../../db/paymentStatus';
 import { updateExpense } from '../../db';
 import { formatCurrency } from '../../utils/formatters';
 import { toast } from 'sonner';
@@ -71,9 +72,9 @@ export async function togglePayment(expense: Expense, month: Date, accounts: Acc
     }
   }
 
-  const existing = expense.paymentHistory?.find((r) => isSameMonth(new Date(r.date), month));
+  const existing = paymentRecordFor(expense, month);
   const history = [...(expense.paymentHistory || [])];
-  const newStatus = existing ? !existing.isPaid : true;
+  const newStatus = !isPaidInMonth(expense, month);
 
   if (existing) {
     const index = history.findIndex((r) => isSameMonth(new Date(r.date), month));
