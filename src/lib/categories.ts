@@ -7,6 +7,30 @@ import {
   HeartPulse,
   PiggyBank,
   Shapes,
+  ShoppingCart,
+  ShoppingBag,
+  Coffee,
+  Beer,
+  Fuel,
+  Plane,
+  Dumbbell,
+  GraduationCap,
+  Baby,
+  Dog,
+  Gift,
+  Shirt,
+  Smartphone,
+  Wifi,
+  Zap,
+  Droplets,
+  Wrench,
+  BookOpen,
+  Gamepad2,
+  Music,
+  Scissors,
+  Pill,
+  Briefcase,
+  Sparkles,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -37,7 +61,78 @@ const styles: Record<string, CategoryStyle> = {
   'Otros': { icon: Shapes, color: '#8D8D95' },
 };
 
-export const categoryStyle = (category: string): CategoryStyle => styles[category] ?? styles['Otros'];
+// Iconos que se pueden elegir para una categoría propia (la clave es lo que se guarda)
+export const CATEGORY_ICONS: Record<string, LucideIcon> = {
+  cart: ShoppingCart,
+  bag: ShoppingBag,
+  food: UtensilsCrossed,
+  coffee: Coffee,
+  drinks: Beer,
+  car: CarFront,
+  fuel: Fuel,
+  plane: Plane,
+  home: House,
+  power: Zap,
+  water: Droplets,
+  wifi: Wifi,
+  phone: Smartphone,
+  health: HeartPulse,
+  pill: Pill,
+  gym: Dumbbell,
+  beauty: Scissors,
+  clothes: Shirt,
+  study: GraduationCap,
+  books: BookOpen,
+  games: Gamepad2,
+  music: Music,
+  movies: Clapperboard,
+  kids: Baby,
+  pets: Dog,
+  gift: Gift,
+  repair: Wrench,
+  work: Briefcase,
+  bank: Landmark,
+  savings: PiggyBank,
+  sparkles: Sparkles,
+  other: Shapes,
+};
+
+export const CATEGORY_COLORS = [
+  '#F97316',
+  '#EAB308',
+  '#22C55E',
+  '#14B8A6',
+  '#06B6D4',
+  '#3B82F6',
+  '#6366F1',
+  '#8B5CF6',
+  '#EC4899',
+  '#F43F5E',
+  '#A16207',
+  '#64748B',
+];
+
+// Categorías propias cargadas de la BD activa (ver CategoriesProvider)
+let custom: { name: string; icon: string; color: string }[] = [];
+
+export function setCustomCategories(list: { name: string; icon: string; color: string }[]) {
+  custom = list;
+}
+
+export const isBuiltInCategory = (name: string) => (CATEGORIES as readonly string[]).includes(name);
+
+// De serie + propias, en el orden en que se muestran al elegir
+export const allCategories = (): string[] => [...CATEGORIES.filter((c) => c !== 'Otros'), ...custom.map((c) => c.name), 'Otros'];
+
+// Nombre corto para rejillas de iconos
+export const categoryShortLabel = (name: string) => (name === 'Entretenimiento' ? 'Ocio' : name);
+
+export const categoryStyle = (category: string): CategoryStyle => {
+  if (styles[category]) return styles[category];
+  const own = custom.find((c) => c.name === category);
+  if (own) return { icon: CATEGORY_ICONS[own.icon] ?? Shapes, color: own.color };
+  return styles['Otros'];
+};
 
 export const FREQUENCIES = [
   { value: 'one-time', label: 'Una vez', short: 'Puntual' },

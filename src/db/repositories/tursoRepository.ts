@@ -5,6 +5,8 @@ import {
   BalanceRepository, 
   SavingsRepository, 
   BudgetRepository,
+  MovementRepository,
+  CategoryRepository,
   AccountRepository,
   SavingsMovementRepository,
   MonthPlanRepository,
@@ -15,6 +17,8 @@ import {
   Balance, 
   SavingsGoal, 
   CategoryBudget,
+  AccountMovement,
+  CustomCategory,
   PaymentRecord,
   Account,
   SavingsMovement,
@@ -770,6 +774,142 @@ async function insertBudgets(client: Client, budgets: CategoryBudget[]): Promise
   }
 }
 
+function mapRowToMovement(row: any): AccountMovement {
+  return {
+    id: row.id as number,
+    type: row.type as AccountMovement['type'],
+    amount: Number(row.amount),
+    date: stringToDate(row.date as string),
+    description: (row.description as string) ?? '',
+    accountId: row.account_id != null ? (row.account_id as number) : undefined,
+    toAccountId: row.to_account_id != null ? (row.to_account_id as number) : undefined,
+    appliedToTotal: Boolean(row.applied_to_total),
+    createdAt: stringToDate(row.created_at as string)
+  };
+}
+
+function movementArgs(m: Omit<AccountMovement, 'id'>) {
+  return [
+    m.type,
+    Number(m.amount) || 0,
+    dateToString(m.date),
+    m.description ?? '',
+    m.accountId ?? null,
+    m.toAccountId ?? null,
+    booleanToNumber(Boolean(m.appliedToTotal)),
+    dateToString(m.createdAt ?? new Date())
+  ];
+}
+
+class TursoMovementRepository implements MovementRepository {
+  constructor(private client: Client) {}
+
+  async create(m: Omit<AccountMovement, 'id'>): Promise<AccountMovement> {
+    const result = await this.client.execute({
+      sql: `INSERT INTO account_movements (type, amount, date, description, account_id, to_account_id, applied_to_total, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+      args: movementArgs(m)
+    });
+    return mapRowToMovement(result.rows[0]);
+  }
+
+  async update(m: AccountMovement): Promise<AccountMovement> {
+    await this.client.execute({
+      sql: `UPDATE account_movements SET type = ?, amount = ?, date = ?, description = ?, account_id = ?, to_account_id = ?,
+            applied_to_total = ?, created_at = ? WHERE id = ?`,
+      args: [...movementArgs(m), m.id!]
+    });
+    return m;
+  }
+
+  async delete(id: number): Promise<boolean> {
+    try {
+      await this.client.execute({ sql: 'DELETE FROM account_movements WHERE id = ?', args: [id] });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async findById(id: number): Promise<AccountMovement | undefined> {
+    const result = await this.client.execute({ sql: 'SELECT * FROM account_movements WHERE id = ?', args: [id] });
+    return result.rows[0] ? mapRowToMovement(result.rows[0]) : undefined;
+  }
+
+  async findAll(): Promise<AccountMovement[]> {
+    const result = await this.client.execute('SELECT * FROM account_movements');
+    return result.rows.map(row => mapRowToMovement(row));
+  }
+}
+
+async function insertMovements(client: Client, movements: AccountMovement[]): Promise<void> {
+  for (const m of movements) {
+    await client.execute({
+      sql: `INSERT INTO account_movements (id, type, amount, date, description, account_id, to_account_id, applied_to_total, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [m.id ?? null, ...movementArgs(m)]
+    });
+  }
+}
+
+function mapRowToCategory(row: any): CustomCategory {
+  return {
+    id: row.id as number,
+    name: row.name as string,
+    icon: row.icon as string,
+    color: row.color as string,
+    createdAt: stringToDate(row.created_at as string)
+  };
+}
+
+class TursoCategoryRepository implements CategoryRepository {
+  constructor(private client: Client) {}
+
+  async create(c: Omit<CustomCategory, 'id'>): Promise<CustomCategory> {
+    const result = await this.client.execute({
+      sql: 'INSERT INTO custom_categories (name, icon, color, created_at) VALUES (?, ?, ?, ?) RETURNING *',
+      args: [c.name, c.icon, c.color, dateToString(c.createdAt ?? new Date())]
+    });
+    return mapRowToCategory(result.rows[0]);
+  }
+
+  async update(c: CustomCategory): Promise<CustomCategory> {
+    await this.client.execute({
+      sql: 'UPDATE custom_categories SET name = ?, icon = ?, color = ? WHERE id = ?',
+      args: [c.name, c.icon, c.color, c.id!]
+    });
+    return c;
+  }
+
+  async delete(id: number): Promise<boolean> {
+    try {
+      await this.client.execute({ sql: 'DELETE FROM custom_categories WHERE id = ?', args: [id] });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async findById(id: number): Promise<CustomCategory | undefined> {
+    const result = await this.client.execute({ sql: 'SELECT * FROM custom_categories WHERE id = ?', args: [id] });
+    return result.rows[0] ? mapRowToCategory(result.rows[0]) : undefined;
+  }
+
+  async findAll(): Promise<CustomCategory[]> {
+    const result = await this.client.execute('SELECT * FROM custom_categories');
+    return result.rows.map(row => mapRowToCategory(row));
+  }
+}
+
+async function insertCategories(client: Client, categories: CustomCategory[]): Promise<void> {
+  for (const c of categories) {
+    await client.execute({
+      sql: 'INSERT OR REPLACE INTO custom_categories (id, name, icon, color, created_at) VALUES (?, ?, ?, ?, ?)',
+      args: [c.id ?? null, c.name, c.icon, c.color, dateToString(c.createdAt ?? new Date())]
+    });
+  }
+}
+
 class TursoDatabaseOperations implements DatabaseOperations {
   private client: Client;
 
@@ -833,6 +973,10 @@ class TursoDatabaseOperations implements DatabaseOperations {
     // Exportar presupuestos
     const budgetsResult = await this.client.execute('SELECT * FROM category_budgets');
     data.budgets = budgetsResult.rows.map(row => mapRowToBudget(row));
+
+    // Exportar ingresos, traspasos y categorías propias
+    data.movements = (await this.client.execute('SELECT * FROM account_movements')).rows.map(row => mapRowToMovement(row));
+    data.categories = (await this.client.execute('SELECT * FROM custom_categories')).rows.map(row => mapRowToCategory(row));
 
     return data;
   }
@@ -967,6 +1111,16 @@ class TursoDatabaseOperations implements DatabaseOperations {
       await this.client.execute('DELETE FROM category_budgets');
       await insertBudgets(this.client, data.budgets);
     }
+
+    // Ingresos, traspasos y categorías propias: solo si vienen en los datos
+    if (data.movements) {
+      await this.client.execute('DELETE FROM account_movements');
+      await insertMovements(this.client, data.movements);
+    }
+    if (data.categories) {
+      await this.client.execute('DELETE FROM custom_categories');
+      await insertCategories(this.client, data.categories);
+    }
   }
 
   private async clearData(): Promise<void> {
@@ -981,6 +1135,8 @@ class TursoDatabaseOperations implements DatabaseOperations {
   async clearAll(): Promise<void> {
     await this.clearData();
     await this.client.execute('DELETE FROM category_budgets');
+    await this.client.execute('DELETE FROM account_movements');
+    await this.client.execute('DELETE FROM custom_categories');
   }
 
   async backup(): Promise<string> {
@@ -1012,6 +1168,8 @@ export class TursoRepository implements DatabaseRepository {
   public savingsMovements: SavingsMovementRepository;
   public monthPlans: MonthPlanRepository;
   public budgets: BudgetRepository;
+  public movements: MovementRepository;
+  public categories: CategoryRepository;
   public operations: DatabaseOperations;
 
   constructor(client: Client) {
@@ -1022,6 +1180,8 @@ export class TursoRepository implements DatabaseRepository {
     this.savingsMovements = new TursoSavingsMovementRepository(client);
     this.monthPlans = new TursoMonthPlanRepository(client);
     this.budgets = new TursoBudgetRepository(client);
+    this.movements = new TursoMovementRepository(client);
+    this.categories = new TursoCategoryRepository(client);
     this.operations = new TursoDatabaseOperations(client);
   }
 

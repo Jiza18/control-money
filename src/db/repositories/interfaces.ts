@@ -1,4 +1,4 @@
-import { Expense, Balance, SavingsGoal, Account, SavingsMovement, MonthPlan, CategoryBudget } from '../config';
+import { Expense, Balance, SavingsGoal, Account, SavingsMovement, MonthPlan, CategoryBudget, AccountMovement, CustomCategory } from '../config';
 
 // Interfaz base para operaciones CRUD
 export interface BaseRepository<T, K = number> {
@@ -45,6 +45,9 @@ export interface BudgetRepository extends BaseRepository<CategoryBudget> {
   findByCategory(category: string): Promise<CategoryBudget | undefined>;
 }
 
+export type MovementRepository = BaseRepository<AccountMovement>;
+export type CategoryRepository = BaseRepository<CustomCategory>;
+
 // Interfaz para operaciones de base de datos
 export interface DatabaseOperations {
   exportData(): Promise<Record<string, any[]>>;
@@ -63,6 +66,8 @@ export interface DatabaseRepository {
   savingsMovements: SavingsMovementRepository;
   monthPlans: MonthPlanRepository;
   budgets: BudgetRepository;
+  movements: MovementRepository;
+  categories: CategoryRepository;
   operations: DatabaseOperations;
   
   // Métodos de operaciones de base de datos

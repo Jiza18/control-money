@@ -89,6 +89,29 @@ export interface MonthPlan {
   appliedToTotal?: number;
 }
 
+// Entrada de dinero fuera de la nómina (Bizum, reembolso, guardias...) o traspaso entre cuentas.
+// Guarda a qué se aplicó para poder deshacerlo exactamente.
+export interface AccountMovement {
+  id?: number;
+  type: 'income' | 'transfer';
+  amount: number; // Siempre positivo
+  date: Date;
+  description: string;
+  accountId?: number; // Ingreso: cuenta que lo recibe. Traspaso: cuenta de origen
+  toAccountId?: number; // Traspaso: cuenta de destino
+  appliedToTotal?: boolean; // Ingreso sin saldos por cuenta: se sumó al saldo actual global
+  createdAt: Date;
+}
+
+// Categoría creada por el usuario (las de serie están en src/lib/categories.ts)
+export interface CustomCategory {
+  id?: number;
+  name: string;
+  icon: string; // Clave de CATEGORY_ICONS
+  color: string; // #RRGGBB
+  createdAt: Date;
+}
+
 export interface CategoryBudget {
   id?: number;
   category: string;
@@ -160,6 +183,16 @@ export type ExpenseDB = {
     key: number;
     value: MonthPlan;
     indexes: { 'month': string };
+  };
+  movements: {
+    key: number;
+    value: AccountMovement;
+    indexes: { 'date': Date; 'type': string };
+  };
+  categories: {
+    key: number;
+    value: CustomCategory;
+    indexes: { 'name': string };
   };
 };
 
@@ -243,6 +276,23 @@ function setupMonthPlansStore(db: IDBPDatabase<ExpenseDB> | IDBDatabase) {
   }
 }
 
+// Ingresos extra y traspasos entre cuentas
+function setupMovementsStore(db: IDBPDatabase<ExpenseDB> | IDBDatabase) {
+  if (!db.objectStoreNames.contains('movements')) {
+    const store = db.createObjectStore('movements', { keyPath: 'id', autoIncrement: true });
+    store.createIndex('date', 'date');
+    store.createIndex('type', 'type');
+  }
+}
+
+// Categorías propias
+function setupCategoriesStore(db: IDBPDatabase<ExpenseDB> | IDBDatabase) {
+  if (!db.objectStoreNames.contains('categories')) {
+    const store = db.createObjectStore('categories', { keyPath: 'id', autoIncrement: true });
+    store.createIndex('name', 'name', { unique: true });
+  }
+}
+
 // Función para manejar la migración de datos después de la actualización
 // async function handlePostUpgradeMigrations(db: IDBPDatabase<ExpenseDB>, oldVersion: number) {
 //   try {
@@ -310,7 +360,7 @@ export async function deleteDatabase(): Promise<boolean> {
 
 const REQUIRED_STORES: StoreNames<ExpenseDB>[] = [
   'expenses', 'balance', 'savings', 'dbConfig', 'budgets', 'aiConfig', 'accounts',
-  'savingsMovements', 'monthPlans',
+  'savingsMovements', 'monthPlans', 'movements', 'categories',
 ];
 
 // Stores de funciones eliminadas: se borran en el siguiente upgrade (sheetConfig = Google Sheets)
@@ -330,6 +380,8 @@ function setupAllStores(db: IDBPDatabase<ExpenseDB>) {
   setupAccountsStore(db);
   setupSavingsMovementsStore(db);
   setupMonthPlansStore(db);
+  setupMovementsStore(db);
+  setupCategoriesStore(db);
 }
 
 function getMissingStores(db: IDBPDatabase<ExpenseDB>) {

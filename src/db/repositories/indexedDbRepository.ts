@@ -4,6 +4,8 @@ import {
   BalanceRepository, 
   SavingsRepository, 
   BudgetRepository,
+  MovementRepository,
+  CategoryRepository,
   AccountRepository,
   SavingsMovementRepository,
   MonthPlanRepository,
@@ -17,6 +19,7 @@ import {
   Account,
   SavingsMovement,
   MonthPlan,
+  ExpenseDB,
   getDB 
 } from '../config';
 import { 
@@ -225,6 +228,43 @@ class IndexedDbBudgetRepository implements BudgetRepository {
   }
 }
 
+// Repositorio CRUD genérico sobre un store con clave numérica autoincremental
+class IndexedDbStoreRepository<S extends 'movements' | 'categories'> {
+  constructor(private store: S) {}
+
+  async create(entity: Omit<ExpenseDB[S]['value'], 'id'>): Promise<ExpenseDB[S]['value']> {
+    const db = await getDB();
+    const id = await db.add(this.store, entity as ExpenseDB[S]['value']);
+    return { ...entity, id } as ExpenseDB[S]['value'];
+  }
+
+  async update(entity: ExpenseDB[S]['value']): Promise<ExpenseDB[S]['value']> {
+    const db = await getDB();
+    await db.put(this.store, entity);
+    return entity;
+  }
+
+  async delete(id: number): Promise<boolean> {
+    try {
+      const db = await getDB();
+      await db.delete(this.store, id);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async findById(id: number): Promise<ExpenseDB[S]['value'] | undefined> {
+    const db = await getDB();
+    return await db.get(this.store, id);
+  }
+
+  async findAll(): Promise<ExpenseDB[S]['value'][]> {
+    const db = await getDB();
+    return await db.getAll(this.store);
+  }
+}
+
 class IndexedDbAccountRepository implements AccountRepository {
   async create(account: Omit<Account, 'id'>): Promise<Account> {
     const db = await getDB();
@@ -367,6 +407,8 @@ class IndexedDbDatabaseOperations implements DatabaseOperations {
     await clearStore('savingsMovements');
     await clearStore('monthPlans');
     await clearStore('budgets');
+    await clearStore('movements');
+    await clearStore('categories');
   }
 
   async backup(): Promise<string> {
@@ -398,6 +440,8 @@ export class IndexedDbRepository implements DatabaseRepository {
   public savingsMovements: SavingsMovementRepository;
   public monthPlans: MonthPlanRepository;
   public budgets: BudgetRepository;
+  public movements: MovementRepository;
+  public categories: CategoryRepository;
   public operations: DatabaseOperations;
 
   constructor() {
@@ -408,6 +452,8 @@ export class IndexedDbRepository implements DatabaseRepository {
     this.savingsMovements = new IndexedDbSavingsMovementRepository();
     this.monthPlans = new IndexedDbMonthPlanRepository();
     this.budgets = new IndexedDbBudgetRepository();
+    this.movements = new IndexedDbStoreRepository('movements');
+    this.categories = new IndexedDbStoreRepository('categories');
     this.operations = new IndexedDbDatabaseOperations();
   }
 

@@ -113,6 +113,28 @@ CREATE TABLE IF NOT EXISTS category_budgets (
   updated_at TEXT NOT NULL
 );
 
+-- Ingresos extra y traspasos entre cuentas
+CREATE TABLE IF NOT EXISTS account_movements (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  type TEXT NOT NULL CHECK (type IN ('income', 'transfer')),
+  amount REAL NOT NULL,
+  date TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  account_id INTEGER,
+  to_account_id INTEGER,
+  applied_to_total BOOLEAN NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+-- Categorías propias
+CREATE TABLE IF NOT EXISTS custom_categories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  icon TEXT NOT NULL,
+  color TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 -- Tabla de metadatos de sincronización
 CREATE TABLE IF NOT EXISTS sync_metadata (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -182,7 +204,7 @@ export async function initializeTursoDatabase(client: Client): Promise<void> {
     await client.execute("DELETE FROM sync_metadata WHERE table_name = 'google_sheets_config'");
 
     // Inicializar metadatos de sincronización
-    const tables = ['expenses', 'balance', 'savings_goals', 'savings_movements', 'month_plans', 'accounts', 'category_budgets'];
+    const tables = ['expenses', 'balance', 'savings_goals', 'savings_movements', 'month_plans', 'accounts', 'category_budgets', 'account_movements', 'custom_categories'];
     
     for (const table of tables) {
       await client.execute({

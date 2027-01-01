@@ -36,6 +36,14 @@ export async function exportDatabase() {
     data.budgets = await db.getAll('budgets');
   }
 
+  if (db.objectStoreNames.contains('movements')) {
+    data.movements = await db.getAll('movements');
+  }
+
+  if (db.objectStoreNames.contains('categories')) {
+    data.categories = await db.getAll('categories');
+  }
+
   return data;
 }
 
@@ -177,6 +185,32 @@ export async function importDatabase(data: Record<string, any[]>) {
       });
     }
 
+    await tx.done;
+  }
+
+  // Ingresos y traspasos: solo se reemplazan si vienen en los datos (copias antiguas no los traen)
+  if (data.movements && db.objectStoreNames.contains('movements')) {
+    const tx = db.transaction('movements', 'readwrite');
+    const store = tx.objectStore('movements');
+    await store.clear();
+    for (const m of data.movements) {
+      await store.add({
+        ...m,
+        amount: Number(m?.amount) || 0,
+        date: m?.date instanceof Date ? m.date : new Date(m?.date),
+        createdAt: m?.createdAt instanceof Date ? m.createdAt : new Date(m?.createdAt ?? Date.now()),
+      });
+    }
+    await tx.done;
+  }
+
+  if (data.categories && db.objectStoreNames.contains('categories')) {
+    const tx = db.transaction('categories', 'readwrite');
+    const store = tx.objectStore('categories');
+    await store.clear();
+    for (const c of data.categories) {
+      await store.add({ ...c, createdAt: c?.createdAt instanceof Date ? c.createdAt : new Date(c?.createdAt ?? Date.now()) });
+    }
     await tx.done;
   }
 
